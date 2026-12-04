@@ -9,6 +9,8 @@ import {
   deleteCustomTemplate,
   getWeekdayLabel,
   generateRandomCode,
+  getVisualCharUnits,
+  sliceByVisualUnits,
 } from './templates.js';
 import { injectExifDateTime } from './exif.js';
 import { unlockVaultTemplateByPassphrase, lockVaultTemplate, clearAllVaultTemplates } from './vault.js';
@@ -448,32 +450,34 @@ function getMaxLocationChars() {
 }
 
 function syncLocationLimit({ notify = false } = {}) {
-  const maxChars = getMaxLocationChars();
+  const maxUnits = getMaxLocationChars();
   const input = $('locationInput');
   const counter = $('locationCounter');
   if (!input) return;
 
-  if (maxChars) {
-    input.maxLength = maxChars;
-    input.placeholder = `输入省市区街道或地点名称（最多${maxChars}字）`;
-    const chars = [...(state.location || '')];
-    if (chars.length > maxChars) {
-      state.location = chars.slice(0, maxChars).join('');
+  if (maxUnits) {
+    input.removeAttribute('maxlength');
+    input.placeholder = `输入地点（最多两行共${maxUnits}字，2个英文算1字，回车或超19字自动换行）`;
+    const curUnits = getVisualCharUnits(state.location || '');
+    if (curUnits > maxUnits + 1e-6) {
+      state.location = sliceByVisualUnits(state.location || '', maxUnits);
       input.value = state.location;
       saveState();
-      if (notify) showToast(`当前模板地址限 ${maxChars} 字以内（单行），已自动截断`);
+      if (notify) showToast(`当前模板地址限 ${maxUnits} 字以内（两行），已自动截断`);
     }
     if (counter) {
-      const len = [...(state.location || '')].length;
-      counter.textContent = `${len}/${maxChars} 字（单行）`;
-      counter.classList.toggle('at-limit', len >= maxChars);
+      const used = getVisualCharUnits(state.location || '');
+      const usedText = Number.isInteger(used) ? String(used) : used.toFixed(1);
+      counter.textContent = `${usedText}/${maxUnits} 字（2英文=1字，最多2行）`;
+      counter.classList.toggle('at-limit', used >= maxUnits);
     }
   } else {
     input.removeAttribute('maxlength');
     input.placeholder = '输入省市区街道或地点名称（支持多行）';
     if (counter) {
-      const len = [...(state.location || '')].length;
-      counter.textContent = `${len} 字（支持多行）`;
+      const used = getVisualCharUnits(state.location || '');
+      const usedText = Number.isInteger(used) ? String(used) : used.toFixed(1);
+      counter.textContent = `${usedText} 字（支持多行）`;
       counter.classList.remove('at-limit');
     }
   }
@@ -754,14 +758,11 @@ function bindEvents() {
   let locComposing = false;
   const locEl = $('locationInput');
   const applyLocationInput = () => {
-    const maxChars = getMaxLocationChars();
+    const maxUnits = getMaxLocationChars();
     let val = locEl.value;
-    if (maxChars) {
-      const chars = [...val];
-      if (chars.length > maxChars) {
-        val = chars.slice(0, maxChars).join('');
-        locEl.value = val;
-      }
+    if (maxUnits && getVisualCharUnits(val) > maxUnits + 1e-6) {
+      val = sliceByVisualUnits(val, maxUnits);
+      locEl.value = val;
     }
     state.location = val;
     syncLocationLimit();

@@ -744,6 +744,13 @@ function bindEvents() {
   bindText('calTimeInput', 'time');
   bindText('calWeekdayInput', 'weekday');
   bindText('calLocationInput', 'location');
+  $('calTwoLineDemoBtn')?.addEventListener('click', () => {
+    const demoLoc = '广东省深圳市南山区深南大道9988号\n高新科技园南区研发大楼A座';
+    calState.renderState.location = demoLoc;
+    $('calLocationInput').value = demoLoc;
+    renderCalCanvas();
+    showToast('已填入双行地址示例，可在第3组调「地址行距」');
+  });
   bindText('calVerifyInput', 'verifyText');
   bindText('calCornerTitleInput', 'cornerTitle');
   bindText('calCornerSubInput', 'cornerSub');

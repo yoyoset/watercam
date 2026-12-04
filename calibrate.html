@@ -174,8 +174,11 @@
           </div>
 
           <div class="field">
-            <label for="calLocationInput">地点（最多19字）</label>
-            <input type="text" id="calLocationInput" maxlength="19" />
+            <label for="calLocationInput" style="display:flex;justify-content:space-between;align-items:center;">
+              <span>地点（最多2行，2个英文算1字）</span>
+              <button type="button" class="btn btn-sm btn-ghost" id="calTwoLineDemoBtn" style="padding:2px 6px;font-size:11px;">填入双行示例</button>
+            </label>
+            <textarea id="calLocationInput" rows="2" placeholder="输入地址，回车或超19字自动换行"></textarea>
           </div>
 
           <div class="field">

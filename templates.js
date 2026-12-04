@@ -1,3 +1,30 @@
+/** 计算字符串视觉全角字数（中文/全角计1，英文/数字/半角计0.5，换行符不计） */
+export function getVisualCharUnits(str) {
+  let units = 0;
+  for (const ch of String(str || '')) {
+    if (ch === '\n' || ch === '\r') continue;
+    units += ch.charCodeAt(0) <= 0x7f ? 0.5 : 1;
+  }
+  return units;
+}
+
+/** 按视觉全角字数上限安全截断（保留换行符） */
+export function sliceByVisualUnits(str, maxUnits) {
+  let units = 0;
+  let out = '';
+  for (const ch of String(str || '')) {
+    if (ch === '\n' || ch === '\r') {
+      out += ch;
+      continue;
+    }
+    const cost = ch.charCodeAt(0) <= 0x7f ? 0.5 : 1;
+    if (units + cost > maxUnits + 1e-6) break;
+    units += cost;
+    out += ch;
+  }
+  return out;
+}
+
 /**
  * 声明式水印模板库与高分辨率 Canvas 渲染引擎
  * 扩展新模板只需在 TEMPLATES 数组中新增一项配置与 render 函数即可
@@ -464,7 +491,10 @@ function renderClassicCheckin(ctx, width, height, state) {
       const dateLineStep = cal.dateLineStep * u;
       const addrBaseX = padX + (cal.addrOffsetX || 0) * u;
       const textStartX = addrBaseX + cal.textStartXOffset * u;
-      const maxLocWidth = Math.min(width - textStartX - 150 * u, 750 * u);
+      const maxLocWidth = Math.min(
+        width - textStartX - 60 * u,
+        19.2 * locFontSize * locScaleX + 18 * Math.max(0, locTracking)
+      );
 
       const dateDisplay = `${formatDotDate(state.date)} ${state.weekday || getWeekdayLabel(state.date)}`.trim();
 
@@ -490,13 +520,12 @@ function renderClassicCheckin(ctx, width, height, state) {
         const barTopY = baseBarTopY + ay + (cal.barOffsetY || 0) * u;
         const barH = Math.max(24 * u, barBottomY - barTopY);
 
-        // 左侧亮黄色竖线
+        // 左侧亮黄色竖线（直角直线）
         ctx.save();
         ctx.shadowColor = 'rgba(0, 0, 0, 0.35)';
         ctx.shadowBlur = 4 * u;
         ctx.fillStyle = `rgba(255, 206, 26, ${mainAlpha})`;
-        roundRectPath(ctx, addrBaseX, barTopY, cal.barWidth * u, barH, 3 * u);
-        ctx.fill();
+        ctx.fillRect(addrBaseX, barTopY, cal.barWidth * u, barH);
         ctx.restore();
 
         // 绘制地址与日期文字
@@ -845,7 +874,7 @@ export const TEMPLATES = [
     scope: 'public',
     owner: '通用标准模板',
     description: '黄标蓝字时间胶囊 + 黄色竖线地址日期，纯净无第三方 Logo，支持自由上传自有图标',
-    maxLocationChars: 19,
+    maxLocationChars: 38,
     fields: ['tagText', 'time', 'date', 'weekday', 'location', 'verifyText', 'corner'],
     assets: {
       logoPresets: [],
@@ -1037,7 +1066,7 @@ export function loadCustomTemplates() {
       ...item,
       scope: 'custom',
       badge: item.badge || '精校',
-      maxLocationChars: item.maxLocationChars !== undefined ? item.maxLocationChars : 19,
+      maxLocationChars: item.maxLocationChars !== undefined && item.maxLocationChars > 19 ? item.maxLocationChars : 38,
       fields: item.fields || ['tagText', 'time', 'date', 'weekday', 'location', 'verifyText', 'corner'],
       assets: item.assets || { logoPresets: [], cornerLogoPresets: [] },
       render: renderClassicCheckin,
@@ -1059,7 +1088,7 @@ export function saveCustomTemplate(tplConfig) {
     owner: '本地精校模板',
     description: (tplConfig.description || '通过模板精校页面校准保存的专属模板').trim(),
     baseTemplateId: tplConfig.baseTemplateId || 'classic_checkin',
-    maxLocationChars: tplConfig.maxLocationChars !== undefined ? tplConfig.maxLocationChars : 19,
+    maxLocationChars: tplConfig.maxLocationChars !== undefined && tplConfig.maxLocationChars > 19 ? tplConfig.maxLocationChars : 38,
     assets: tplConfig.assets || { logoPresets: [], cornerLogoPresets: [] },
     defaults: tplConfig.defaults || {},
     calibration: { ...DEFAULT_CALIBRATION, ...(tplConfig.calibration || {}) },
