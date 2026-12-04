@@ -146,6 +146,9 @@ export const DEFAULT_CALIBRATION = {
   dateFontSize: 40.5,
   dateScaleX: 0.95,
   dateTracking: 0,
+  weekdayGap: 10,
+  weekdayScaleX: 0.95,
+  weekdayTracking: 0,
   dateLineStep: 65,
   // 底部验证条
   verifyOffsetX: 0,
@@ -167,11 +170,16 @@ export const DEFAULT_CALIBRATION = {
   cornerSubSize: 23,
   cornerSubScaleX: 1,
   cornerSubTracking: 0,
+  cornerSubOffsetX: 0,
+  cornerSubOffsetY: 0,
   cornerBadgeSize: 18.8,
   cornerBadgeScaleX: 0.84,
   cornerBadgeTracking: 0,
   cornerBadgeH: 26,
+  cornerBadgePadX: 3.5,
   cornerBadgeRadius: 2,
+  cornerBadgeOffsetX: 0,
+  cornerBadgeOffsetY: 0,
   cornerSubBadgeGap: 5,
   cornerRow2Gap: 7,
   cornerRow2Opacity: 1,
@@ -446,13 +454,27 @@ function renderClassicCheckin(ctx, width, height, state) {
           }
         }
 
-        if (dateDisplay) {
+        const datePart = formatDotDate(state.date);
+        const weekdayPart = (state.weekday || getWeekdayLabel(state.date) || '').trim();
+        if (datePart || weekdayPart) {
           const dateFamily = FONT_DATE_MAP[cal.dateFont] || FONT_DATE_MAP.inter;
           ctx.font = `${textWeight} ${dateFontSize}px ${dateFamily}`;
-          drawTrackedText(ctx, dateDisplay, textStartX, dateBaselineY, {
-            tracking: dateTracking,
-            scaleX: dateScaleX,
-          });
+          let curX = textStartX;
+          if (datePart) {
+            const dW = drawTrackedText(ctx, datePart, curX, dateBaselineY, {
+              tracking: dateTracking,
+              scaleX: dateScaleX,
+            });
+            curX += dW + (cal.weekdayGap ?? 10) * u;
+          }
+          if (weekdayPart) {
+            const wScaleX = cal.weekdayScaleX ?? dateScaleX;
+            const wTracking = (cal.weekdayTracking ?? cal.dateTracking ?? 0) * u;
+            drawTrackedText(ctx, weekdayPart, curX, dateBaselineY, {
+              tracking: wTracking,
+              scaleX: wScaleX,
+            });
+          }
         }
 
         cursorY = baseBarTopY - cal.barGap * u;
@@ -656,14 +678,14 @@ function renderClassicCheckin(ctx, width, height, state) {
           ctx.save();
           ctx.globalAlpha = cornerAlpha * row2Alpha;
 
-          // 独立绘制右侧硬朗直角徽章（瘦高字形）
+          // 独立绘制右侧硬朗直角徽章（瘦高字形 + 独立宽度与 XY 偏移）
           if (badgeText) {
             ctx.font = `600 ${badgeFontSize}px "Microsoft YaHei", "PingFang SC", "Noto Sans", sans-serif`;
             const badgeTextW = measureTrackedText(ctx, badgeText, badgeTracking, badgeScaleX);
-            const badgePadX = 3.5 * u;
+            const badgePadX = (cal.cornerBadgePadX ?? 3.5) * u;
             badgeW = badgeTextW + badgePadX * 2;
-            const bx = rightX - badgeW;
-            const by = cornerY - badgeH + 3 * u;
+            const bx = rightX - badgeW + (cal.cornerBadgeOffsetX ?? 0) * u;
+            const by = cornerY - badgeH + 3 * u + (cal.cornerBadgeOffsetY ?? 0) * u;
 
             ctx.save();
             ctx.shadowBlur = 4 * u;
@@ -688,16 +710,22 @@ function renderClassicCheckin(ctx, width, height, state) {
             ctx.restore();
           }
 
-          // 独立绘制左侧文字（与右侧徽章保持清晰间距）
+          // 独立绘制左侧文字（如“相机”，支持独立 XY 偏移）
           if (subText) {
             ctx.font = `700 ${subSize}px ${FONT_SANS}`;
             subW = measureTrackedText(ctx, subText, subTracking, subScaleX);
             ctx.fillStyle = '#ffffff';
-            drawTrackedText(ctx, subText, rightX - (badgeW ? badgeW + subBadgeGap : 0), cornerY - 1 * u, {
-              tracking: subTracking,
-              scaleX: subScaleX,
-              align: 'right',
-            });
+            drawTrackedText(
+              ctx,
+              subText,
+              rightX - (badgeW ? badgeW + subBadgeGap : 0) + (cal.cornerSubOffsetX ?? 0) * u,
+              cornerY - 1 * u + (cal.cornerSubOffsetY ?? 0) * u,
+              {
+                tracking: subTracking,
+                scaleX: subScaleX,
+                align: 'right',
+              }
+            );
           }
 
           ctx.restore();
