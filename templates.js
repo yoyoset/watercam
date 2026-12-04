@@ -156,13 +156,16 @@ export const DEFAULT_CALIBRATION = {
   verifyTracking: 0,
   verifyIconSize: 31,
   verifyIconGap: 7,
-  // 右下角角标
+  // 右下角角标（第1层Logo/文字 · 第2层相机/徽章 · 第3层防伪编号）
   cornerRightPad: 15,
   cornerBottomPad: 12.5,
   cornerCodeSize: 13,
+  cornerCodeScaleX: 1,
   cornerCodeTracking: 0,
   cornerCodeGap: 7,
+  cornerRow3Opacity: 1,
   cornerSubSize: 23,
+  cornerSubScaleX: 1,
   cornerSubTracking: 0,
   cornerBadgeSize: 18.8,
   cornerBadgeScaleX: 0.84,
@@ -171,9 +174,11 @@ export const DEFAULT_CALIBRATION = {
   cornerBadgeRadius: 2,
   cornerSubBadgeGap: 5,
   cornerRow2Gap: 7,
-  cornerRow2Opacity: 0.92,
+  cornerRow2Opacity: 1,
   cornerTitleSize: 27,
+  cornerTitleScaleX: 1,
   cornerTitleTracking: 0,
+  cornerRow1Opacity: 1,
   cornerLogoOffsetX: 0,
   cornerLogoOffsetY: 4,
 };
@@ -610,21 +615,28 @@ function renderClassicCheckin(ctx, width, height, state) {
         ctx.shadowBlur = 6 * u;
         ctx.shadowOffsetY = 1.5 * u;
 
-        // 2.1 底部编号小字
+        // 2.1 第 3 层：底部防伪编号小字
         const codeFull = `${state.codePrefix || ''} ${state.antiFakeCode || ''}`.trim();
         if (codeFull) {
           const codeSize = cal.cornerCodeSize * u;
+          const codeScaleX = cal.cornerCodeScaleX ?? 1;
+          const row3Alpha = Math.max(0.1, Math.min(1, cal.cornerRow3Opacity ?? 1));
+          ctx.save();
+          ctx.globalAlpha = cornerAlpha * row3Alpha;
           ctx.font = `600 ${codeSize}px ${FONT_SANS}`;
           ctx.fillStyle = '#ffffff';
           drawTrackedText(ctx, codeFull, rightX - 2 * u, cornerY, {
             tracking: cal.cornerCodeTracking * u,
+            scaleX: codeScaleX,
             align: 'right',
           });
+          ctx.restore();
           cornerY -= codeSize + cal.cornerCodeGap * u;
         }
 
-        // 2.2 角标第 2 层：左侧文字（如“相机”）与右侧徽章（如“真实可验”）各自独立绘制
+        // 2.2 第 2 层：左侧文字（如“相机”）与右侧徽章（如“真实可验”）各自独立绘制
         const subSize = cal.cornerSubSize * u;
+        const subScaleX = cal.cornerSubScaleX ?? 1;
         const subTracking = cal.cornerSubTracking * u;
         const badgeFontSize = cal.cornerBadgeSize * u;
         const badgeScaleX = cal.cornerBadgeScaleX ?? 0.84;
@@ -639,7 +651,7 @@ function renderClassicCheckin(ctx, width, height, state) {
           let subW = 0;
           const badgeH = cal.cornerBadgeH * u;
           const subBadgeGap = cal.cornerSubBadgeGap * u;
-          const row2Alpha = Math.max(0.1, Math.min(1, cal.cornerRow2Opacity ?? 0.92));
+          const row2Alpha = Math.max(0.1, Math.min(1, cal.cornerRow2Opacity ?? 1));
 
           ctx.save();
           ctx.globalAlpha = cornerAlpha * row2Alpha;
@@ -679,10 +691,11 @@ function renderClassicCheckin(ctx, width, height, state) {
           // 独立绘制左侧文字（与右侧徽章保持清晰间距）
           if (subText) {
             ctx.font = `700 ${subSize}px ${FONT_SANS}`;
-            subW = measureTrackedText(ctx, subText, subTracking, 1);
+            subW = measureTrackedText(ctx, subText, subTracking, subScaleX);
             ctx.fillStyle = '#ffffff';
             drawTrackedText(ctx, subText, rightX - (badgeW ? badgeW + subBadgeGap : 0), cornerY - 1 * u, {
               tracking: subTracking,
+              scaleX: subScaleX,
               align: 'right',
             });
           }
@@ -693,7 +706,10 @@ function renderClassicCheckin(ctx, width, height, state) {
           cornerY -= Math.max(subSize, badgeH) + cal.cornerRow2Gap * u;
         }
 
-        // 2.3 角标第 1 层：主标题（文字 / 自定义 Logo 二选一，左右与第 2 层精确齐平）
+        // 2.3 第 1 层：顶部主标题（Logo 图片或文字二选一，左右与第 2 层精确齐平）
+        const row1Alpha = Math.max(0.1, Math.min(1, cal.cornerRow1Opacity ?? 1));
+        ctx.save();
+        ctx.globalAlpha = cornerAlpha * row1Alpha;
         if (state.cornerLogoImage) {
           const cScale = state.cornerLogoScale || 1;
           const targetW = (row2TotalW > 0 ? row2TotalW : 138 * u) * cScale;
@@ -710,14 +726,17 @@ function renderClassicCheckin(ctx, width, height, state) {
           const titleText = (state.cornerTitle || '').trim();
           if (titleText) {
             const titleSize = cal.cornerTitleSize * u;
+            const titleScaleX = cal.cornerTitleScaleX ?? 1;
             ctx.font = `800 ${titleSize}px ${FONT_SANS}`;
-            ctx.fillStyle = 'rgba(255, 255, 255, 0.98)';
+            ctx.fillStyle = '#ffffff';
             drawTrackedText(ctx, titleText, rightX, cornerY, {
               tracking: cal.cornerTitleTracking * u,
+              scaleX: titleScaleX,
               align: 'right',
             });
           }
         }
+        ctx.restore();
 
         ctx.restore();
       }
