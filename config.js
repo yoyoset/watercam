@@ -8,6 +8,9 @@ export const APP_CONFIG = {
   // 定制模板需求提交接口（可对接 Cloudflare Workers / Formspree / 飞书 Webhook）
   // 留空时进入本地演示模式，提示用户复制内容或通过邮箱发送，不会假装提交成功
   requestEndpoint: '',
+  // 精校工作台「替换到服务器」接口（可对接 Cloudflare Worker / GitHub API 自动覆盖 vault/*.enc）
+  // 留空时直接生成并下载加密替换包 <hash>.enc，由用户部署覆盖
+  publishVaultEndpoint: '',
   contactEmail: 'support@example.com',
 
   // 默认合规中性文案（所有字段均可在界面中自由修改）

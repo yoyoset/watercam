@@ -562,6 +562,7 @@ function syncAllControls() {
   $('calShowVerifyToggle').checked = rs.showVerify;
   $('calShowPatternToggle').checked = rs.showPattern;
   $('calDateFontSelect').value = rs.calibration.dateFont || 'inter';
+  $('calDateDotStyleSelect').value = rs.calibration.dateDotStyle || 'square';
 
   for (const [key, { item, range, numInput }] of paramInputsMap.entries()) {
     const val = item.target === 'state' ? rs[key] : rs.calibration[key];
@@ -715,6 +716,13 @@ function bindEvents() {
   // 切换基准模板
   $('baseTemplateSelect').addEventListener('change', (e) => {
     loadBaseTemplate(e.target.value);
+  });
+
+  // 切换日期分隔点样式（方点 / 圆点）
+  $('calDateDotStyleSelect').addEventListener('change', (e) => {
+    calState.renderState.calibration.dateDotStyle = e.target.value;
+    setDirty(true);
+    renderCalCanvas();
   });
 
   // 切换日期数字字体
@@ -984,6 +992,72 @@ function bindEvents() {
       showToast(`已保存模板「${tplPayload.name}」，返回主页即可选用！`, 3400);
     } catch (err) {
       showToast(`保存失败：可能上传的 Logo 图片过大（${err.message}）`, 3800);
+    }
+  });
+
+  // 替换到服务器弹窗
+  $('openReplaceServerBtn').addEventListener('click', () => {
+    const currentTpl = getTemplateById(calState.baseTemplateId);
+    $('serverTplName').value = currentTpl.name.replace(/-精校版$/, '') || currentTpl.name;
+    $('replaceServerDesc').textContent = APP_CONFIG.publishVaultEndpoint
+      ? '输入专属口令后将直接加密并提交替换线上服务器模板。'
+      : '当前为纯静态托管（未配置 publishVaultEndpoint），确认后将生成加密替换包 (.enc) 下载，放入项目 vault/ 目录重新部署即可覆盖线上。';
+    $('replaceServerModal').hidden = false;
+  });
+  $('closeReplaceServerBtn').addEventListener('click', () => {
+    $('replaceServerModal').hidden = true;
+  });
+  $('replaceServerForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const pass = $('serverVaultPass').value.trim();
+    if (!pass) {
+      showToast('请输入专属口令');
+      $('serverVaultPass').focus();
+      return;
+    }
+    const currentTpl = getTemplateById(calState.baseTemplateId);
+    const tplName = $('serverTplName').value.trim() || currentTpl.name;
+    const targetId = currentTpl.scope === 'vault' ? currentTpl.id : 'jinri_watermark';
+    const payload = buildCurrentTemplatePayload(tplName, '口令解锁的专属定制模板（精校版）', targetId);
+    payload.scope = 'vault';
+    payload.badge = '专属';
+    payload.notice = '当前为口令解锁的专属定制模板，仅在本地浏览器内存中解密使用。';
+
+    const btn = $('submitReplaceServerBtn');
+    const oldText = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = '处理中...';
+    try {
+      const { filename, jsonText } = await encryptTemplatePayload(payload, pass);
+      if (APP_CONFIG.publishVaultEndpoint) {
+        const res = await fetch(APP_CONFIG.publishVaultEndpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ filename, content: jsonText }),
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        $('replaceServerModal').hidden = true;
+        setDirty(false);
+        showToast(`已成功替换服务器模板 ${filename}`, 3800);
+      } else {
+        const blob = new Blob([jsonText], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 4000);
+        $('replaceServerModal').hidden = true;
+        setDirty(false);
+        showToast(`已生成替换包 ${filename}（放入 vault/ 目录并部署即可替换线上）`, 4500);
+      }
+    } catch (err) {
+      showToast(`替换失败：${err.message}`, 4000);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = oldText;
     }
   });
 }

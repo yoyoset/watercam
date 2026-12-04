@@ -1,6 +1,7 @@
 import { APP_CONFIG } from './config.js';
 import {
   TEMPLATES,
+  CUSTOM_TEMPLATES_KEY,
   DEFAULT_CALIBRATION,
   getAllTemplates,
   getTemplateById,
@@ -10,7 +11,7 @@ import {
   generateRandomCode,
 } from './templates.js';
 import { injectExifDateTime } from './exif.js';
-import { unlockVaultTemplateByPassphrase, lockVaultTemplate } from './vault.js';
+import { unlockVaultTemplateByPassphrase, lockVaultTemplate, clearAllVaultTemplates } from './vault.js';
 
 const STORAGE_KEY = 'watercam_state_v1';
 const PRESETS_KEY = 'watercam_presets_v1';
@@ -897,6 +898,17 @@ function bindEvents() {
       e.preventDefault();
       handleVaultUnlock();
     }
+  });
+
+  // 清除本地精校模板、专属模板缓存与表单状态
+  $('clearLocalCacheBtn').addEventListener('click', () => {
+    try {
+      localStorage.removeItem(CUSTOM_TEMPLATES_KEY);
+      localStorage.removeItem(STORAGE_KEY);
+    } catch (_) {}
+    clearAllVaultTemplates();
+    applyTemplate(TEMPLATES[0], { silent: true });
+    showToast('已清除本地精校与专属模板缓存', 2800);
   });
 
   // 换编号

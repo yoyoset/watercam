@@ -97,6 +97,34 @@ function drawTrackedText(ctx, text, x, y, { tracking = 0, scaleX = 1, align = 'l
   return totalUnscaled * scaleX;
 }
 
+/**
+ * 绘制点分日期（支持方点 square / 原字体圆点 round），默认全部使用方点
+ */
+function drawDotDate(ctx, dateStr, x, y, fontSize, { tracking = 0, scaleX = 1, dotStyle = 'square' } = {}) {
+  if (!dateStr) return 0;
+  if (dotStyle === 'round' || !dateStr.includes('.')) {
+    return drawTrackedText(ctx, dateStr, x, y, { tracking, scaleX });
+  }
+  const parts = dateStr.split('.');
+  const dotSize = Math.max(2, fontSize * 0.135);
+  const dotAdvance = Math.max(dotSize * 1.95, ctx.measureText('.').width * scaleX) + tracking * scaleX;
+  let curX = x;
+  for (let i = 0; i < parts.length; i++) {
+    if (parts[i]) {
+      curX += drawTrackedText(ctx, parts[i], curX, y, { tracking, scaleX });
+    }
+    if (i < parts.length - 1) {
+      const gapBefore = tracking * scaleX;
+      const boxCenterX = curX + gapBefore + (dotAdvance - gapBefore) / 2;
+      const dotX = boxCenterX - dotSize / 2;
+      const dotY = y - dotSize * 1.05;
+      ctx.fillRect(dotX, dotY, dotSize, dotSize);
+      curX += dotAdvance;
+    }
+  }
+  return curX - x;
+}
+
 /** 默认模板精校参数（与经典打卡风 1:1 保持一致） */
 export const DEFAULT_CALIBRATION = {
   // 全局边距
@@ -143,6 +171,7 @@ export const DEFAULT_CALIBRATION = {
   locTracking: 0,
   locLineStep: 51,
   dateFont: 'inter',
+  dateDotStyle: 'square',
   dateFontSize: 40.5,
   dateScaleX: 0.95,
   dateTracking: 0,
@@ -496,9 +525,10 @@ function renderClassicCheckin(ctx, width, height, state) {
           ctx.font = `${textWeight} ${dateFontSize}px ${dateFamily}`;
           let curX = textStartX;
           if (datePart) {
-            const dW = drawTrackedText(ctx, datePart, curX, dateBaselineY, {
+            const dW = drawDotDate(ctx, datePart, curX, dateBaselineY, dateFontSize, {
               tracking: dateTracking,
               scaleX: dateScaleX,
+              dotStyle: cal.dateDotStyle || 'square',
             });
             curX += dW + (cal.weekdayGap ?? 10) * u;
           }
@@ -928,11 +958,20 @@ export const TEMPLATES = [
       ctx.textBaseline = 'middle';
       ctx.fillText(tagStr, metaX + 9 * u, y + 19 * u);
 
-      const dateDisplay = `${formatDotDate(state.date)} ${state.weekday || getWeekdayLabel(state.date)}`.trim();
+      const datePart = formatDotDate(state.date);
+      const weekdayPart = (state.weekday || getWeekdayLabel(state.date) || '').trim();
       ctx.font = `500 ${dateFontSize}px ${FONT_SANS}`;
       ctx.fillStyle = 'rgba(226, 232, 240, 0.95)';
-      ctx.textBaseline = 'top';
-      ctx.fillText(dateDisplay, metaX, y + 38 * u);
+      ctx.textBaseline = 'alphabetic';
+      const minDateBaselineY = y + 38 * u + dateFontSize * 0.85;
+      const minDateW = datePart
+        ? drawDotDate(ctx, datePart, metaX, minDateBaselineY, dateFontSize, {
+            dotStyle: state.calibration?.dateDotStyle || 'square',
+          })
+        : 0;
+      if (weekdayPart) {
+        ctx.fillText(weekdayPart, metaX + (minDateW ? minDateW + 8 * u : 0), minDateBaselineY);
+      }
 
       // 分割横线
       y += headerH + 6 * u;

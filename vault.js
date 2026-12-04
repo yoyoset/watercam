@@ -197,3 +197,11 @@ export function lockVaultTemplate(id) {
   const list = readRememberedList().filter((t) => t.id !== id);
   writeRememberedList(list);
 }
+
+/** 清除全部已解锁和缓存的专属模板 */
+export function clearAllVaultTemplates() {
+  sessionVaultMap.clear();
+  try {
+    localStorage.removeItem(VAULT_STORAGE_KEY);
+  } catch (_) {}
+}
