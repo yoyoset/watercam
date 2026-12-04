@@ -1,0 +1,18 @@
+{
+  "name": "印记相机 WaterCam",
+  "short_name": "印记相机",
+  "description": "轻量级 PWA 自定义水印相机，支持模板切换、时间地点自定义与高清导出",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#0f172a",
+  "theme_color": "#0f172a",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

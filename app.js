@@ -1,0 +1,905 @@
+import { APP_CONFIG } from './config.js';
+import {
+  TEMPLATES,
+  DEFAULT_CALIBRATION,
+  getAllTemplates,
+  getTemplateById,
+  saveCustomTemplate,
+  deleteCustomTemplate,
+  getWeekdayLabel,
+  generateRandomCode,
+} from './templates.js';
+import { injectExifDateTime } from './exif.js';
+
+const STORAGE_KEY = 'watercam_state_v1';
+const PRESETS_KEY = 'watercam_presets_v1';
+const DISCLAIMER_KEY = 'watercam_disclaimer_accepted_v1';
+const REQUESTS_KEY = 'watercam_template_requests_v1';
+const LOGO_PRESETS = {};
+const CORNER_LOGO_PRESETS = {};
+
+const $ = (id) => document.getElementById(id);
+
+/** 获取当前本地日期与时间 */
+function getNowParts() {
+  const now = new Date();
+  const pad = (n) => String(n).padStart(2, '0');
+  const date = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+  const time = `${pad(now.getHours())}:${pad(now.getMinutes())}`;
+  return { date, time, weekday: getWeekdayLabel(date) };
+}
+
+/** 集中状态管理 */
+const nowParts = getNowParts();
+const state = {
+  templateId: TEMPLATES[0].id,
+  date: nowParts.date,
+  time: nowParts.time,
+  weekday: nowParts.weekday,
+  tagText: APP_CONFIG.defaults.tagText,
+  location: APP_CONFIG.defaults.location,
+  remark: APP_CONFIG.defaults.remark,
+  verifyText: APP_CONFIG.defaults.verifyText,
+  cornerTitle: APP_CONFIG.defaults.cornerTitle,
+  cornerSub: APP_CONFIG.defaults.cornerSub,
+  cornerBadge: APP_CONFIG.defaults.cornerBadge,
+  codePrefix: APP_CONFIG.defaults.codePrefix,
+  antiFakeCode: generateRandomCode(14),
+  scale: 1,
+  logoScale: 1,
+  cornerLogoScale: 1,
+  fontWeight: 500,
+  mainOpacity: 0.96,
+  verifyOpacity: 0.52,
+  cornerOpacity: 0.92,
+  showPattern: true,
+  patternOpacity: 0.72,
+  showLogo: false,
+  showVerify: true,
+  showCorner: true,
+  syncExif: true,
+  logoPreset: '',
+  cornerLogoPreset: '',
+  calibration: { ...DEFAULT_CALIBRATION },
+
+  // 运行时非持久化图像对象
+  photoImage: null,
+  photoName: 'watercam',
+  logoImage: null,
+  cornerLogoImage: null,
+};
+
+let presets = [...APP_CONFIG.defaultPresets];
+let toastTimer = null;
+
+function showToast(msg, duration = 2600) {
+  const el = $('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), duration);
+}
+
+/** 读取/保存本地状态 */
+function loadSavedState() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      const allowedKeys = [
+        'templateId', 'tagText', 'location', 'remark', 'verifyText',
+        'cornerTitle', 'cornerSub', 'cornerBadge', 'codePrefix',
+        'scale', 'logoScale', 'cornerLogoScale', 'fontWeight',
+        'mainOpacity', 'verifyOpacity', 'cornerOpacity',
+        'showPattern', 'patternOpacity', 'showLogo', 'showVerify', 'showCorner', 'syncExif',
+        'logoPreset', 'cornerLogoPreset',
+      ];
+      for (const k of allowedKeys) {
+        if (parsed[k] !== undefined) state[k] = parsed[k];
+      }
+    }
+    const rawPresets = localStorage.getItem(PRESETS_KEY);
+    if (rawPresets) {
+      const arr = JSON.parse(rawPresets);
+      if (Array.isArray(arr) && arr.length) presets = arr;
+    }
+  } catch (err) {
+    console.warn('读取本地缓存失败，使用默认配置:', err);
+  }
+}
+
+function saveState() {
+  try {
+    const toSave = {
+      templateId: state.templateId,
+      tagText: state.tagText,
+      location: state.location,
+      remark: state.remark,
+      verifyText: state.verifyText,
+      cornerTitle: state.cornerTitle,
+      cornerSub: state.cornerSub,
+      cornerBadge: state.cornerBadge,
+      codePrefix: state.codePrefix,
+      scale: state.scale,
+      logoScale: state.logoScale,
+      cornerLogoScale: state.cornerLogoScale,
+      fontWeight: state.fontWeight,
+      mainOpacity: state.mainOpacity,
+      verifyOpacity: state.verifyOpacity,
+      cornerOpacity: state.cornerOpacity,
+      showPattern: state.showPattern,
+      patternOpacity: state.patternOpacity,
+      showLogo: state.showLogo,
+      showVerify: state.showVerify,
+      showCorner: state.showCorner,
+      syncExif: state.syncExif,
+      logoPreset: state.logoPreset,
+      cornerLogoPreset: state.cornerLogoPreset,
+    };
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(toSave));
+  } catch (err) {
+    console.warn('保存本地缓存失败:', err);
+  }
+}
+
+function savePresets() {
+  try {
+    localStorage.setItem(PRESETS_KEY, JSON.stringify(presets));
+  } catch (err) {
+    console.warn('保存常用地点失败:', err);
+  }
+}
+
+/** 生成演示底图（方便用户无图时也能立刻预览水印效果） */
+function createDemoPhoto() {
+  const c = document.createElement('canvas');
+  c.width = 1080;
+  c.height = 1440;
+  const ctx = c.getContext('2d');
+
+  const grad = ctx.createLinearGradient(0, 0, c.width, c.height);
+  grad.addColorStop(0, '#334155');
+  grad.addColorStop(0.45, '#475569');
+  grad.addColorStop(1, '#1e293b');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, c.width, c.height);
+
+  // 装饰网格和柔和光斑
+  ctx.fillStyle = 'rgba(250, 204, 21, 0.08)';
+  ctx.beginPath();
+  ctx.arc(260, 320, 260, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = 'rgba(56, 189, 248, 0.09)';
+  ctx.beginPath();
+  ctx.arc(820, 660, 310, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.35)';
+  ctx.font = '600 42px "PingFang SC", "Microsoft YaHei", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('演示底图（3:4 竖版）', c.width / 2, c.height * 0.42);
+  ctx.font = '400 28px "PingFang SC", "Microsoft YaHei", sans-serif';
+  ctx.fillText('点击下方「从相册选图」或「拍照」替换为你的真实照片', c.width / 2, c.height * 0.47);
+
+  const img = new Image();
+  img.onload = () => {
+    state.photoImage = img;
+    state.photoName = 'demo';
+    $('canvasStage').classList.add('has-image');
+    $('emptyHint').style.display = 'none';
+    renderPreview();
+  };
+  img.src = c.toDataURL('image/jpeg', 0.9);
+}
+
+/** 将任意设备原图统一缩放为标准尺寸（默认短边 768px，3:4 竖图即 768×1024） */
+function normalizeToStandardSize(srcW, srcH) {
+  const shortSide = APP_CONFIG.standardShortSide || 768;
+  const maxLongSide = APP_CONFIG.standardMaxLongSide || 1600;
+  const minDim = Math.min(srcW, srcH);
+  let ratio = shortSide / minDim;
+  let w = Math.round(srcW * ratio);
+  let h = Math.round(srcH * ratio);
+
+  const maxDim = Math.max(w, h);
+  if (maxDim > maxLongSide) {
+    const capRatio = maxLongSide / maxDim;
+    w = Math.round(w * capRatio);
+    h = Math.round(h * capRatio);
+  }
+  return { w, h };
+}
+
+/** 将底图与水印绘制到指定 Canvas（预览与导出共用同一套标准尺寸） */
+function drawComposition(canvas) {
+  if (!state.photoImage) return false;
+  const img = state.photoImage;
+  const srcW = img.naturalWidth || img.width;
+  const srcH = img.naturalHeight || img.height;
+  const { w, h } = normalizeToStandardSize(srcW, srcH);
+
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0, 0, w, h);
+  ctx.drawImage(img, 0, 0, w, h);
+
+  const tpl = getTemplateById(state.templateId);
+  tpl.render(ctx, w, h, state);
+  return true;
+}
+
+function renderPreview() {
+  const canvas = $('previewCanvas');
+  if (!state.photoImage) {
+    canvas.width = 0;
+    canvas.height = 0;
+    return;
+  }
+  drawComposition(canvas);
+}
+
+/** 应用指定模板的约束与默认配置（公共模板不加载任何第三方 Logo） */
+function applyTemplate(tpl, { silent = false, updateUrl = true } = {}) {
+  state.templateId = tpl.id;
+  state.calibration = { ...DEFAULT_CALIBRATION, ...(tpl.calibration || {}) };
+  if (tpl.defaults) {
+    const {
+      logoPreset,
+      cornerLogoPreset,
+      customLogoDataUrl,
+      customCornerLogoDataUrl,
+      ...restDefaults
+    } = tpl.defaults;
+    Object.assign(state, restDefaults);
+    if (customLogoDataUrl) {
+      const img = new Image();
+      img.onload = () => {
+        state.logoImage = img;
+        updateFieldVisibility();
+        renderPreview();
+      };
+      img.src = customLogoDataUrl;
+    } else if (logoPreset) {
+      applyLogoPreset(logoPreset, { silent: true });
+    } else {
+      state.logoPreset = '';
+      state.logoImage = null;
+    }
+
+    if (customCornerLogoDataUrl) {
+      const img = new Image();
+      img.onload = () => {
+        state.cornerLogoImage = img;
+        updateFieldVisibility();
+        renderPreview();
+      };
+      img.src = customCornerLogoDataUrl;
+    } else if (cornerLogoPreset) {
+      applyCornerLogoPreset(cornerLogoPreset, { silent: true });
+    } else {
+      state.cornerLogoPreset = '';
+      state.cornerLogoImage = null;
+    }
+    syncInputsFromState();
+  }
+  if (updateUrl && location.protocol.startsWith('http')) {
+    try {
+      const url = new URL(location.href);
+      if (tpl.scope === 'personal') {
+        url.searchParams.set('tpl', tpl.id);
+      } else {
+        url.searchParams.delete('tpl');
+      }
+      history.replaceState(null, '', url.toString());
+    } catch (_) {}
+  }
+  saveState();
+  renderTemplatesUI();
+  updateFieldVisibility();
+  renderPreview();
+  if (!silent) showToast(`已切换至「${tpl.name}」模板`);
+}
+
+/** 渲染模板选择卡片（区分通用模板、本地精校模板与个人定制模板） */
+function renderTemplatesUI() {
+  const grid = $('templateGrid');
+  grid.innerHTML = '';
+
+  const allTemplates = getAllTemplates();
+  const groups = [
+    { key: 'public', label: '通用模板（默认 · 无第三方 Logo）' },
+    { key: 'custom', label: '本地精校模板（已校准保存）' },
+    { key: 'personal', label: '个人定制模板（按需选择 · 版权归属个人）' },
+  ];
+
+  for (const grp of groups) {
+    const items = allTemplates.filter((t) => (t.scope || 'public') === grp.key);
+    if (!items.length) continue;
+
+    const header = document.createElement('div');
+    header.className = 'template-group-label';
+    header.textContent = grp.label;
+    grid.appendChild(header);
+
+    for (const tpl of items) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `template-item${tpl.id === state.templateId ? ' active' : ''}`;
+      btn.innerHTML = `
+        <div class="template-name">
+          <span>${tpl.name}</span>
+          ${tpl.badge ? `<span class="template-badge">${tpl.badge}</span>` : ''}
+        </div>
+        <div class="template-desc">${tpl.description || ''}</div>
+      `;
+      if (tpl.scope === 'custom') {
+        const actions = document.createElement('div');
+        actions.style.cssText = 'display:flex;gap:6px;margin-top:6px;';
+        const editLink = document.createElement('a');
+        editLink.href = `./calibrate.html?tpl=${encodeURIComponent(tpl.id)}`;
+        editLink.className = 'btn btn-sm';
+        editLink.style.cssText = 'padding:2px 8px;font-size:11px;';
+        editLink.textContent = '继续精校';
+        editLink.addEventListener('click', (e) => e.stopPropagation());
+
+        const delBtn = document.createElement('span');
+        delBtn.className = 'btn btn-sm btn-ghost';
+        delBtn.style.cssText = 'padding:2px 8px;font-size:11px;';
+        delBtn.textContent = '删除';
+        delBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          deleteCustomTemplate(tpl.id);
+          if (state.templateId === tpl.id) applyTemplate(TEMPLATES[0], { silent: true });
+          else renderTemplatesUI();
+          showToast(`已删除精校模板「${tpl.name}」`);
+        });
+        actions.append(editLink, delBtn);
+        btn.appendChild(actions);
+      }
+      btn.addEventListener('click', () => applyTemplate(tpl));
+      grid.appendChild(btn);
+    }
+  }
+
+  const activeTpl = getTemplateById(state.templateId);
+  const noticeEl = $('templateNotice');
+  if (noticeEl) {
+    if (activeTpl.notice) {
+      noticeEl.textContent = activeTpl.notice;
+      noticeEl.hidden = false;
+    } else {
+      noticeEl.textContent = '';
+      noticeEl.hidden = true;
+    }
+  }
+}
+
+/** 渲染常用地点胶囊 */
+function renderPresetsUI() {
+  const bar = $('presetsBar');
+  bar.innerHTML = '';
+  presets.forEach((loc) => {
+    const chip = document.createElement('button');
+    chip.type = 'button';
+    chip.className = 'preset-chip';
+    chip.title = loc;
+    chip.textContent = loc;
+    chip.addEventListener('click', () => {
+      state.location = loc;
+      $('locationInput').value = loc;
+      saveState();
+      renderPreview();
+    });
+    bar.appendChild(chip);
+  });
+}
+
+function updateFieldVisibility() {
+  $('remarkField').style.display = state.templateId === 'minimal_work' ? 'flex' : 'none';
+  $('logoScaleWrap').style.display = state.logoImage && state.showLogo ? 'flex' : 'none';
+  $('cornerLogoScaleWrap').style.display = state.cornerLogoImage ? 'flex' : 'none';
+  $('cornerTitleInput').disabled = Boolean(state.cornerLogoImage);
+  $('cornerTitleInput').placeholder = state.cornerLogoImage ? '已由角标 Logo 替代' : '';
+}
+
+/** 将 state 同步到表单控件 */
+function syncInputsFromState() {
+  $('dateInput').value = state.date;
+  $('timeInput').value = state.time;
+  $('weekdayInput').value = state.weekday;
+  $('tagInput').value = state.tagText;
+  $('locationInput').value = state.location;
+  $('remarkInput').value = state.remark;
+  $('verifyInput').value = state.verifyText;
+  $('cornerTitleInput').value = state.cornerTitle;
+  $('cornerSubInput').value = state.cornerSub;
+  $('cornerBadgeInput').value = state.cornerBadge;
+  $('codePrefixInput').value = state.codePrefix;
+  $('codeInput').value = state.antiFakeCode;
+
+  $('fontWeightSelect').value = String(state.fontWeight);
+  $('scaleRange').value = String(state.scale);
+  $('scaleLabel').textContent = `${Math.round(state.scale * 100)}%`;
+  $('logoScaleRange').value = String(state.logoScale);
+  $('logoScaleLabel').textContent = `${Math.round(state.logoScale * 100)}%`;
+  $('cornerLogoScaleRange').value = String(state.cornerLogoScale);
+  $('cornerLogoScaleLabel').textContent = `${Math.round(state.cornerLogoScale * 100)}%`;
+  $('mainOpacityRange').value = String(state.mainOpacity);
+  $('mainOpacityLabel').textContent = `${Math.round(state.mainOpacity * 100)}%`;
+  $('verifyOpacityRange').value = String(state.verifyOpacity);
+  $('verifyOpacityLabel').textContent = `${Math.round(state.verifyOpacity * 100)}%`;
+  $('cornerOpacityRange').value = String(state.cornerOpacity);
+  $('cornerOpacityLabel').textContent = `${Math.round(state.cornerOpacity * 100)}%`;
+  $('patternOpacityRange').value = String(state.patternOpacity);
+  $('patternOpacityLabel').textContent = `${Math.round(state.patternOpacity * 100)}%`;
+
+  $('showPatternToggle').checked = state.showPattern;
+  $('showLogoToggle').checked = state.showLogo;
+  $('showVerifyToggle').checked = state.showVerify;
+  $('showCornerToggle').checked = state.showCorner;
+  $('syncExifToggle').checked = state.syncExif;
+  updateFieldVisibility();
+}
+
+/** 加载内置预设图片（共用品牌 Logo 与角标第 1 层预设） */
+function applyImagePreset({ presets, presetKey, imageProp, presetProp, toggleProp, toggleId, toastPrefix }, { silent = false } = {}) {
+  const entry = presets[presetKey];
+  if (!entry) return;
+  const img = new Image();
+  img.onload = () => {
+    state[imageProp] = img;
+    state[presetProp] = presetKey;
+    state[toggleProp] = true;
+    $(toggleId).checked = true;
+    updateFieldVisibility();
+    saveState();
+    renderPreview();
+    if (!silent) showToast(`${toastPrefix}「${entry.label}」Logo`);
+  };
+  img.onerror = () => {
+    if (!silent) showToast('内置 Logo 加载失败，请刷新重试');
+  };
+  img.src = entry.src;
+}
+
+function applyLogoPreset(presetKey, opts) {
+  applyImagePreset({
+    presets: LOGO_PRESETS,
+    presetKey,
+    imageProp: 'logoImage',
+    presetProp: 'logoPreset',
+    toggleProp: 'showLogo',
+    toggleId: 'showLogoToggle',
+    toastPrefix: '已选用品牌',
+  }, opts);
+}
+
+function applyCornerLogoPreset(presetKey, opts) {
+  applyImagePreset({
+    presets: CORNER_LOGO_PRESETS,
+    presetKey,
+    imageProp: 'cornerLogoImage',
+    presetProp: 'cornerLogoPreset',
+    toggleProp: 'showCorner',
+    toggleId: 'showCornerToggle',
+    toastPrefix: '已切换角标第 1 层为',
+  }, opts);
+}
+
+/** 加载用户选择的图片文件 */
+function loadImageFile(file, onLoaded) {
+  if (!file) return;
+  const url = URL.createObjectURL(file);
+  const img = new Image();
+  img.onload = () => {
+    URL.revokeObjectURL(url);
+    onLoaded(img, file.name);
+  };
+  img.onerror = () => {
+    URL.revokeObjectURL(url);
+    showToast('图片读取失败，请更换 JPG/PNG 格式重试');
+  };
+  img.src = url;
+}
+
+/** 预加载当前水印文本所需的自定义与分片字体（确保 Canvas 渲染不回退系统圆角字体） */
+async function ensureWatermarkFontsLoaded() {
+  if (!document.fonts || !document.fonts.load) return;
+  const bodySample = `${state.location || ''}${state.date || ''}${state.weekday || ''}${state.verifyText || ''}${state.cornerSub || ''}${state.cornerBadge || ''}${state.codePrefix || ''}${state.antiFakeCode || ''}0123456789.`;
+  try {
+    await Promise.all([
+      document.fonts.load('600 48px "WaterCamNum"', state.time || '14:03'),
+      document.fonts.load('900 40px "WaterCamTag"', state.tagText || '打卡'),
+      document.fonts.load(`${state.fontWeight || 500} 36px "Inter"`, '0123456789.'),
+      document.fonts.load('500 36px "Noto Sans"', '0123456789.'),
+      document.fonts.load(`${state.fontWeight || 500} 36px "Roboto"`, '0123456789.'),
+      document.fonts.load(`${state.fontWeight || 500} 36px "MiSans"`, bodySample),
+      document.fonts.load('700 22px "MiSans"', `${state.cornerSub || ''}${state.cornerBadge || ''}`),
+    ]);
+  } catch (_) {}
+}
+
+/** 刷新底部 14 位随机编码并同步到输入框 */
+function refreshAntiFakeCode() {
+  state.antiFakeCode = generateRandomCode(14);
+  const codeEl = $('codeInput');
+  if (codeEl) codeEl.value = state.antiFakeCode;
+}
+
+/** 导出高清带水印图片 */
+async function exportWatermarkedImage() {
+  if (!state.photoImage) {
+    showToast('请先选择一张照片或加载演示底图');
+    return;
+  }
+
+  await ensureWatermarkFontsLoaded();
+
+  const exportCanvas = document.createElement('canvas');
+  drawComposition(exportCanvas);
+
+  const blob = await new Promise((resolve) =>
+    exportCanvas.toBlob(resolve, 'image/jpeg', APP_CONFIG.exportQuality)
+  );
+  if (!blob) {
+    showToast('导出失败：浏览器未能生成图片数据');
+    return;
+  }
+
+  let finalBlob = blob;
+  let exifNote = '已清除原图 EXIF';
+  if (state.syncExif) {
+    try {
+      finalBlob = await injectExifDateTime(blob, state.date, state.time);
+      exifNote = '已同步自定义时间到 EXIF';
+    } catch (err) {
+      console.error('EXIF 写入失败:', err);
+      exifNote = 'EXIF 写入失败，已导出无 EXIF 图片';
+    }
+  }
+
+  const cleanTime = (state.time || '0000').replace(/:/g, '');
+  const filename = `${state.photoName}_${state.date}_${cleanTime}.jpg`;
+  const url = URL.createObjectURL(finalBlob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+  showToast(`导出成功（${exportCanvas.width}×${exportCanvas.height}，${exifNote}）`, 3200);
+
+  // 导出完成后自动换新编号，避免连续出图撞码
+  refreshAntiFakeCode();
+  renderPreview();
+}
+
+/** 绑定事件 */
+function bindEvents() {
+  // 选图 / 拍照 / 演示图
+  $('pickPhotoBtn').addEventListener('click', () => $('photoInput').click());
+  $('takePhotoBtn').addEventListener('click', () => $('cameraInput').click());
+  $('loadDemoBtn').addEventListener('click', createDemoPhoto);
+
+  const onPhotoChange = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    loadImageFile(file, (img, name) => {
+      state.photoImage = img;
+      state.photoName = name.replace(/\.[^.]+$/, '') || 'photo';
+      refreshAntiFakeCode();
+      $('canvasStage').classList.add('has-image');
+      $('emptyHint').style.display = 'none';
+      renderPreview();
+      showToast(`已加载照片（${img.naturalWidth}×${img.naturalHeight}）`);
+    });
+    e.target.value = '';
+  };
+  $('photoInput').addEventListener('change', onPhotoChange);
+  $('cameraInput').addEventListener('change', onPhotoChange);
+
+  // 导出
+  $('exportBtn').addEventListener('click', exportWatermarkedImage);
+
+  // 导入本地模板文件 (.json)
+  $('importLocalTplBtn').addEventListener('click', () => $('importLocalTplInput').click());
+  $('importLocalTplInput').addEventListener('change', async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const parsed = JSON.parse(text);
+      if (!parsed || typeof parsed !== 'object' || !parsed.calibration) {
+        throw new Error('无效的模板配置文件');
+      }
+      const id = parsed.id || `custom_${Date.now()}`;
+      const saved = saveCustomTemplate({
+        ...parsed,
+        id,
+        name: parsed.name || file.name.replace(/\.json$/i, ''),
+      });
+      const tpl = saved.find((t) => t.id === id) || saved[0];
+      applyTemplate(tpl);
+      showToast(`已导入并切换至模板「${tpl.name}」`);
+    } catch (err) {
+      showToast(`导入失败：${err.message}`);
+    }
+    e.target.value = '';
+  });
+
+  // 当前时间
+  $('nowBtn').addEventListener('click', () => {
+    const now = getNowParts();
+    state.date = now.date;
+    state.time = now.time;
+    state.weekday = now.weekday;
+    syncInputsFromState();
+    renderPreview();
+  });
+
+  // 表单字段实时更新
+  $('dateInput').addEventListener('input', (e) => {
+    state.date = e.target.value;
+    state.weekday = getWeekdayLabel(state.date);
+    $('weekdayInput').value = state.weekday;
+    renderPreview();
+  });
+
+  const bindText = (id, key, persist = true) => {
+    $(id).addEventListener('input', (e) => {
+      state[key] = e.target.value;
+      if (persist) saveState();
+      renderPreview();
+      ensureWatermarkFontsLoaded().then(() => {
+        if (state.photoImage) renderPreview();
+      });
+    });
+  };
+
+  bindText('timeInput', 'time', false);
+  bindText('weekdayInput', 'weekday', false);
+  bindText('tagInput', 'tagText');
+  bindText('locationInput', 'location');
+  bindText('remarkInput', 'remark');
+  bindText('verifyInput', 'verifyText');
+  bindText('cornerTitleInput', 'cornerTitle');
+  bindText('cornerSubInput', 'cornerSub');
+  bindText('cornerBadgeInput', 'cornerBadge');
+  bindText('codePrefixInput', 'codePrefix');
+  bindText('codeInput', 'antiFakeCode', false);
+
+  // 保存常用地点
+  $('savePresetBtn').addEventListener('click', () => {
+    const loc = state.location.trim();
+    if (!loc) return;
+    presets = [loc, ...presets.filter((p) => p !== loc)].slice(0, 8);
+    savePresets();
+    renderPresetsUI();
+    showToast('已保存到常用地点');
+  });
+
+  // 字体粗细与滑块微调
+  $('fontWeightSelect').addEventListener('change', (e) => {
+    state.fontWeight = parseInt(e.target.value, 10) || 500;
+    saveState();
+    renderPreview();
+  });
+
+  const bindRange = (id, labelId, key) => {
+    $(id).addEventListener('input', (e) => {
+      state[key] = parseFloat(e.target.value);
+      $(labelId).textContent = `${Math.round(state[key] * 100)}%`;
+      saveState();
+      renderPreview();
+    });
+  };
+  bindRange('scaleRange', 'scaleLabel', 'scale');
+  bindRange('logoScaleRange', 'logoScaleLabel', 'logoScale');
+  bindRange('cornerLogoScaleRange', 'cornerLogoScaleLabel', 'cornerLogoScale');
+  bindRange('mainOpacityRange', 'mainOpacityLabel', 'mainOpacity');
+  bindRange('verifyOpacityRange', 'verifyOpacityLabel', 'verifyOpacity');
+  bindRange('cornerOpacityRange', 'cornerOpacityLabel', 'cornerOpacity');
+  bindRange('patternOpacityRange', 'patternOpacityLabel', 'patternOpacity');
+
+  // 开关
+  const bindToggle = (id, key) => {
+    $(id).addEventListener('change', (e) => {
+      state[key] = e.target.checked;
+      saveState();
+      updateFieldVisibility();
+      renderPreview();
+    });
+  };
+  bindToggle('showPatternToggle', 'showPattern');
+  bindToggle('showLogoToggle', 'showLogo');
+  bindToggle('showVerifyToggle', 'showVerify');
+  bindToggle('showCornerToggle', 'showCorner');
+  bindToggle('syncExifToggle', 'syncExif');
+
+  // 自定义品牌 Logo（左下胶囊上方）
+  $('pickLogoBtn').addEventListener('click', () => $('logoInput').click());
+  $('logoInput').addEventListener('change', (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    loadImageFile(file, (img) => {
+      state.logoImage = img;
+      state.logoPreset = '';
+      state.showLogo = true;
+      $('showLogoToggle').checked = true;
+      updateFieldVisibility();
+      saveState();
+      renderPreview();
+      showToast('已加载自定义 Logo');
+    });
+    e.target.value = '';
+  });
+
+  $('clearLogoBtn').addEventListener('click', () => {
+    state.logoImage = null;
+    state.logoPreset = '';
+    state.showLogo = false;
+    $('showLogoToggle').checked = false;
+    updateFieldVisibility();
+    saveState();
+    renderPreview();
+  });
+
+  // 右下角自定义角标 Logo（替换文字角标）
+  $('pickCornerLogoBtn').addEventListener('click', () => $('cornerLogoInput').click());
+  $('cornerLogoInput').addEventListener('change', (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    loadImageFile(file, (img) => {
+      state.cornerLogoImage = img;
+      state.cornerLogoPreset = '';
+      state.showCorner = true;
+      $('showCornerToggle').checked = true;
+      updateFieldVisibility();
+      saveState();
+      renderPreview();
+      showToast('已替换右下角角标为自定义 Logo');
+    });
+    e.target.value = '';
+  });
+
+  $('clearCornerLogoBtn').addEventListener('click', () => {
+    state.cornerLogoImage = null;
+    state.cornerLogoPreset = '';
+    updateFieldVisibility();
+    saveState();
+    renderPreview();
+    showToast('已恢复右下角文字角标');
+  });
+
+  // 换编号
+  $('regenCodeBtn').addEventListener('click', () => {
+    state.antiFakeCode = generateRandomCode(14);
+    $('codeInput').value = state.antiFakeCode;
+    renderPreview();
+  });
+
+  // 免责声明弹窗
+  const openDisclaimer = () => { $('disclaimerModal').hidden = false; };
+  $('openDisclaimerBtn').addEventListener('click', openDisclaimer);
+  $('footerDisclaimerLink').addEventListener('click', openDisclaimer);
+  $('acceptDisclaimerBtn').addEventListener('click', () => {
+    localStorage.setItem(DISCLAIMER_KEY, '1');
+    $('disclaimerModal').hidden = true;
+  });
+
+  // 定制需求弹窗
+  const openRequest = () => { $('requestModal').hidden = false; };
+  const closeRequest = () => { $('requestModal').hidden = true; };
+  $('openRequestBtn').addEventListener('click', openRequest);
+  $('inlineRequestBtn').addEventListener('click', openRequest);
+  $('footerRequestLink').addEventListener('click', openRequest);
+  $('closeRequestBtn').addEventListener('click', closeRequest);
+
+  let sampleDataUrl = '';
+  $('reqSampleInput').addEventListener('change', (e) => {
+    const file = e.target.files?.[0];
+    if (!file) {
+      sampleDataUrl = '';
+      $('reqSamplePreview').style.display = 'none';
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      sampleDataUrl = String(reader.result || '');
+      $('reqSamplePreview').src = sampleDataUrl;
+      $('reqSamplePreview').style.display = 'block';
+    };
+    reader.readAsDataURL(file);
+  });
+
+  $('requestForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const payload = {
+      styleName: $('reqName').value.trim(),
+      email: $('reqEmail').value.trim(),
+      note: $('reqNote').value.trim(),
+      hasSample: Boolean(sampleDataUrl),
+      createdAt: new Date().toISOString(),
+    };
+
+    if (APP_CONFIG.requestEndpoint) {
+      try {
+        const res = await fetch(APP_CONFIG.requestEndpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ...payload, sampleDataUrl }),
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        showToast('需求已提交！模板上线后我们会邮件通知你', 3400);
+        $('requestForm').reset();
+        $('reqSamplePreview').style.display = 'none';
+        sampleDataUrl = '';
+        closeRequest();
+      } catch (err) {
+        showToast(`提交失败（${err.message}），请稍后重试或直接发邮件至 ${APP_CONFIG.contactEmail}`, 4000);
+      }
+      return;
+    }
+
+    // 未配置后端接口时：明确告知用户处于本地演示模式，不假装后台成功
+    try {
+      const existing = JSON.parse(localStorage.getItem(REQUESTS_KEY) || '[]');
+      existing.unshift(payload);
+      localStorage.setItem(REQUESTS_KEY, JSON.stringify(existing.slice(0, 20)));
+    } catch (_) {}
+
+    showToast(`当前未接后端接口：需求已暂存本地（可在 config.js 配置 requestEndpoint 接收真实提交）`, 4200);
+    closeRequest();
+  });
+}
+
+/** 注册 PWA Service Worker */
+function registerSW() {
+  if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+    navigator.serviceWorker.register('./sw.js').catch((err) => {
+      console.warn('Service Worker 注册失败:', err);
+    });
+  }
+}
+
+function init() {
+  loadSavedState();
+
+  // 入口路由约束：若 URL 指定 ?tpl=<id> 则落到该模板；否则默认首页不自动暴露个人/第三方 Logo
+  const urlTplId = new URLSearchParams(location.search).get('tpl');
+  const urlTpl = urlTplId ? getAllTemplates().find((t) => t.id === urlTplId) : null;
+  if (urlTpl) {
+    applyTemplate(urlTpl, { silent: true, updateUrl: false });
+  } else {
+    const savedTpl = getTemplateById(state.templateId);
+    if (savedTpl.scope === 'personal' || state.logoPreset || state.cornerLogoPreset) {
+      applyTemplate(TEMPLATES[0], { silent: true, updateUrl: false });
+    } else if (savedTpl.scope === 'custom') {
+      applyTemplate(savedTpl, { silent: true, updateUrl: false });
+    }
+  }
+
+  renderTemplatesUI();
+  renderPresetsUI();
+  syncInputsFromState();
+  bindEvents();
+  registerSW();
+
+  // 首次访问弹出免责声明
+  if (!localStorage.getItem(DISCLAIMER_KEY)) {
+    $('disclaimerModal').hidden = false;
+  }
+
+  // 默认加载演示底图，用户打开就能直观看到水印效果
+  createDemoPhoto();
+
+  // 确保自定义时间数字、标签字体与 MiSans 分片字体加载完成后立即重绘预览
+  ensureWatermarkFontsLoaded().then(() => {
+    if (state.photoImage) renderPreview();
+  });
+}
+
+init();

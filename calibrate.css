@@ -1,0 +1,344 @@
+/* 模板精校工作台专用样式（复用 style.css 的暗色变量与基础控件） */
+
+.cal-body {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.cal-workspace {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 1fr 440px;
+  gap: 14px;
+  padding: 12px 16px;
+  max-width: 1680px;
+  width: 100%;
+  margin: 0 auto;
+  min-height: 0;
+}
+
+/* 左侧画布区 */
+.cal-stage-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  min-height: 0;
+}
+
+.cal-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  background: var(--bg-panel, #1e293b);
+  border: 1px solid var(--border, #334155);
+  border-radius: 12px;
+  padding: 8px 12px;
+}
+
+.cal-mode-tabs {
+  display: inline-flex;
+  background: rgba(15, 23, 42, 0.7);
+  border: 1px solid var(--border, #334155);
+  border-radius: 8px;
+  padding: 2px;
+  gap: 2px;
+}
+
+.mode-tab {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: #94a3b8;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 5px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.mode-tab:hover {
+  color: #f8fafc;
+}
+
+.mode-tab.active {
+  background: var(--accent, #38bdf8);
+  color: #0f172a;
+}
+
+.cal-alpha-ctrl {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: #cbd5e1;
+  margin-left: auto;
+}
+
+.cal-alpha-ctrl input[type="range"] {
+  width: 90px;
+}
+
+.cal-viewport {
+  position: relative;
+  flex: 1;
+  min-height: 520px;
+  height: calc(100vh - 190px);
+  background:
+    radial-gradient(circle at 20% 20%, rgba(56, 189, 248, 0.06), transparent 40%),
+    repeating-conic-gradient(#131c2e 0% 25%, #0f172a 0% 50%) 50% / 20px 20px;
+  border: 1px solid var(--border, #334155);
+  border-radius: 14px;
+  overflow: hidden;
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+}
+
+.cal-viewport.dragging {
+  cursor: grabbing;
+}
+
+#calCanvas {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+  image-rendering: auto;
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.55);
+}
+
+.cal-empty-hint {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  text-align: center;
+  padding: 24px;
+  color: #cbd5e1;
+  pointer-events: none;
+  background: rgba(15, 23, 42, 0.55);
+}
+
+.cal-empty-hint strong {
+  font-size: 16px;
+  color: #f8fafc;
+}
+
+.cal-empty-hint span {
+  font-size: 13px;
+  color: #94a3b8;
+  max-width: 420px;
+}
+
+.cal-hud {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.cal-hud > span {
+  background: rgba(15, 23, 42, 0.82);
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  color: #e2e8f0;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 3px 8px;
+  border-radius: 999px;
+}
+
+.cal-dirty-badge {
+  background: rgba(245, 158, 11, 0.22) !important;
+  border-color: rgba(245, 158, 11, 0.5) !important;
+  color: #fcd34d !important;
+}
+
+.cal-view-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: var(--bg-panel, #1e293b);
+  border: 1px solid var(--border, #334155);
+  border-radius: 12px;
+  padding: 8px 12px;
+}
+
+.cal-grid-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: #cbd5e1;
+  cursor: pointer;
+}
+
+/* 右侧参数面板 */
+.cal-controls-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: calc(100vh - 84px);
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.cal-controls-panel > *,
+.cal-group {
+  flex-shrink: 0;
+}
+
+.cal-group {
+  padding: 0;
+  overflow: hidden;
+}
+
+.cal-group-summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 11px 14px;
+  cursor: pointer;
+  font-weight: 700;
+  font-size: 13px;
+  color: #f1f5f9;
+  background: rgba(30, 41, 59, 0.7);
+  user-select: none;
+}
+
+.cal-group-summary::-webkit-details-marker {
+  display: none;
+}
+
+.cal-group-tip {
+  font-size: 11px;
+  font-weight: 500;
+  color: #64748b;
+}
+
+.cal-group[open] .cal-group-summary {
+  border-bottom: 1px solid var(--border, #334155);
+}
+
+.cal-group-body {
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.cal-logo-row {
+  padding-top: 6px;
+  border-top: 1px dashed rgba(148, 163, 184, 0.2);
+}
+
+.cal-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  color: #cbd5e1;
+  cursor: pointer;
+  margin-right: 8px;
+}
+
+/* 单个参数微调行：名称 + 滑块 + [- 数字 +] */
+.cal-param-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.cal-param-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  color: #cbd5e1;
+}
+
+.cal-param-controls {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 8px;
+}
+
+.cal-param-controls input[type="range"] {
+  width: 100%;
+  margin: 0;
+}
+
+.cal-stepper {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--border, #334155);
+  border-radius: 6px;
+  overflow: hidden;
+  background: rgba(15, 23, 42, 0.7);
+}
+
+.cal-step-btn {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: #cbd5e1;
+  width: 22px;
+  height: 24px;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.cal-step-btn:hover {
+  background: rgba(56, 189, 248, 0.2);
+  color: #ffffff;
+}
+
+.cal-num-input {
+  width: 54px;
+  height: 24px;
+  border: none;
+  border-left: 1px solid var(--border, #334155);
+  border-right: 1px solid var(--border, #334155);
+  background: transparent;
+  color: #f8fafc;
+  font-size: 12px;
+  text-align: center;
+  padding: 0 2px;
+}
+
+.cal-num-input:focus {
+  outline: none;
+  background: rgba(56, 189, 248, 0.12);
+}
+
+@media (max-width: 980px) {
+  .cal-workspace {
+    grid-template-columns: 1fr;
+  }
+  .cal-viewport {
+    height: 55vh;
+    min-height: 360px;
+  }
+  .cal-controls-panel {
+    max-height: none;
+    overflow: visible;
+  }
+}

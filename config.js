@@ -1,0 +1,36 @@
+/**
+ * 全局配置层：集中管理应用信息、默认文案与外部接口配置
+ */
+export const APP_CONFIG = {
+  appName: '印记相机 WaterCam',
+  version: '1.0.0',
+
+  // 定制模板需求提交接口（可对接 Cloudflare Workers / Formspree / 飞书 Webhook）
+  // 留空时进入本地演示模式，提示用户复制内容或通过邮箱发送，不会假装提交成功
+  requestEndpoint: '',
+  contactEmail: 'support@example.com',
+
+  // 默认合规中性文案（所有字段均可在界面中自由修改）
+  defaults: {
+    tagText: '打卡',
+    location: '北京市朝阳区建国门外大街1号',
+    verifyText: '时间水印相机已记录 | 时间地点已同步',
+    cornerTitle: '时间水印',
+    cornerSub: '相机',
+    cornerBadge: '真实记录',
+    codePrefix: '防伪',
+    remark: '现场巡检记录',
+  },
+
+  // 常用地点初始预设
+  defaultPresets: [
+    '北京市朝阳区建国门外大街1号',
+    '上海市浦东新区陆家嘴环路1000号',
+    '广东省深圳市南山区深南大道9988号',
+  ],
+
+  // 导出与统一标准画布设置（所有设备原图先统一缩放到短边 768px 标准尺寸，再叠加水印）
+  exportQuality: 0.92,
+  standardShortSide: 768,
+  standardMaxLongSide: 1600,
+};
