@@ -58,6 +58,15 @@
         </div>
         <button type="button" class="btn btn-accent" id="exportBtn">导出高清水印图</button>
       </div>
+      <div class="inline-row" style="margin-top: 8px; justify-content: space-between; font-size: 12px; color: var(--text-muted);">
+        <span>输出画幅标准</span>
+        <select id="aspectModeSelect" style="width: auto; min-width: 220px; padding: 5px 8px; font-size: 12px;">
+          <option value="standard_auto">统一标准（竖 768×1024 / 横 1024×768）</option>
+          <option value="portrait_3_4">强制竖图 3:4（768×1024）</option>
+          <option value="landscape_4_3">强制横图 4:3（1024×768）</option>
+          <option value="original">保持原图比例（不裁剪）</option>
+        </select>
+      </div>
     </section>
 
     <!-- 右侧：模板与参数配置区 -->

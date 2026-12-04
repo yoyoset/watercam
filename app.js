@@ -60,6 +60,7 @@ const state = {
   showVerify: true,
   showCorner: true,
   syncExif: true,
+  aspectMode: APP_CONFIG.defaultAspectMode || 'standard_auto',
   logoPreset: '',
   cornerLogoPreset: '',
   calibration: { ...DEFAULT_CALIBRATION },
@@ -94,7 +95,7 @@ function loadSavedState() {
         'scale', 'logoScale', 'cornerLogoScale', 'fontWeight',
         'mainOpacity', 'verifyOpacity', 'cornerOpacity',
         'showPattern', 'patternOpacity', 'showLogo', 'showVerify', 'showCorner', 'syncExif',
-        'logoPreset', 'cornerLogoPreset',
+        'aspectMode', 'logoPreset', 'cornerLogoPreset',
       ];
       for (const k of allowedKeys) {
         if (parsed[k] !== undefined) state[k] = parsed[k];
@@ -135,6 +136,7 @@ function saveState() {
       showVerify: state.showVerify,
       showCorner: state.showCorner,
       syncExif: state.syncExif,
+      aspectMode: state.aspectMode,
       logoPreset: state.logoPreset,
       cornerLogoPreset: state.cornerLogoPreset,
     };
@@ -195,25 +197,39 @@ function createDemoPhoto() {
   img.src = c.toDataURL('image/jpeg', 0.9);
 }
 
-/** 将任意设备原图统一缩放为标准尺寸（默认短边 768px，3:4 竖图即 768×1024） */
-function normalizeToStandardSize(srcW, srcH) {
+/** 将任意比例的原图先统一为标准分辨率（默认竖/方图 768×1024，横图 1024×768） */
+function normalizeToStandardSize(srcW, srcH, aspectMode = state.aspectMode) {
   const shortSide = APP_CONFIG.standardShortSide || 768;
+  const longSide = APP_CONFIG.standardLongSide || 1024;
   const maxLongSide = APP_CONFIG.standardMaxLongSide || 1600;
-  const minDim = Math.min(srcW, srcH);
-  let ratio = shortSide / minDim;
-  let w = Math.round(srcW * ratio);
-  let h = Math.round(srcH * ratio);
 
-  const maxDim = Math.max(w, h);
-  if (maxDim > maxLongSide) {
-    const capRatio = maxLongSide / maxDim;
-    w = Math.round(w * capRatio);
-    h = Math.round(h * capRatio);
+  if (aspectMode === 'portrait_3_4') {
+    return { w: shortSide, h: longSide };
   }
-  return { w, h };
+  if (aspectMode === 'landscape_4_3') {
+    return { w: longSide, h: shortSide };
+  }
+  if (aspectMode === 'original') {
+    const minDim = Math.min(srcW, srcH);
+    const ratio = shortSide / minDim;
+    let w = Math.round(srcW * ratio);
+    let h = Math.round(srcH * ratio);
+    const maxDim = Math.max(w, h);
+    if (maxDim > maxLongSide) {
+      const capRatio = maxLongSide / maxDim;
+      w = Math.round(w * capRatio);
+      h = Math.round(h * capRatio);
+    }
+    return { w, h };
+  }
+
+  // standard_auto: 横图统一 1024×768，竖图/方图统一 768×1024
+  return srcW > srcH
+    ? { w: longSide, h: shortSide }
+    : { w: shortSide, h: longSide };
 }
 
-/** 将底图与水印绘制到指定 Canvas（预览与导出共用同一套标准尺寸） */
+/** 将底图居中裁剪铺满标准画布后，再叠加水印（预览与导出共用同一套标准尺寸） */
 function drawComposition(canvas) {
   if (!state.photoImage) return false;
   const img = state.photoImage;
@@ -225,7 +241,13 @@ function drawComposition(canvas) {
   canvas.height = h;
   const ctx = canvas.getContext('2d');
   ctx.clearRect(0, 0, w, h);
-  ctx.drawImage(img, 0, 0, w, h);
+
+  const coverScale = Math.max(w / srcW, h / srcH);
+  const drawW = srcW * coverScale;
+  const drawH = srcH * coverScale;
+  const dx = (w - drawW) / 2;
+  const dy = (h - drawH) / 2;
+  ctx.drawImage(img, dx, dy, drawW, drawH);
 
   const tpl = getTemplateById(state.templateId);
   tpl.render(ctx, w, h, state);
@@ -467,6 +489,9 @@ function updateFieldVisibility() {
 
 /** 将 state 同步到表单控件 */
 function syncInputsFromState() {
+  if ($('aspectModeSelect')) {
+    $('aspectModeSelect').value = state.aspectMode || 'standard_auto';
+  }
   $('dateInput').value = state.date;
   $('timeInput').value = state.time;
   $('weekdayInput').value = state.weekday;
@@ -898,6 +923,12 @@ function bindEvents() {
       e.preventDefault();
       handleVaultUnlock();
     }
+  });
+
+  $('aspectModeSelect')?.addEventListener('change', (e) => {
+    state.aspectMode = e.target.value;
+    saveState();
+    renderPreview();
   });
 
   // 清除本地精校模板、专属模板缓存与表单状态

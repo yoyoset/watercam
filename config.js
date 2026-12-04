@@ -32,8 +32,10 @@ export const APP_CONFIG = {
     '广东省深圳市南山区深南大道9988号',
   ],
 
-  // 导出与统一标准画布设置（所有设备原图先统一缩放到短边 768px 标准尺寸，再叠加水印）
+  // 导出与统一标准画布设置（所有设备原图先统一居中裁剪到标准分辨率，再叠加水印）
   exportQuality: 0.92,
   standardShortSide: 768,
+  standardLongSide: 1024,
   standardMaxLongSide: 1600,
+  defaultAspectMode: 'standard_auto',
 };
