@@ -157,6 +157,11 @@ export const DEFAULT_CALIBRATION = {
   verifyFontSize: 30.5,
   verifyScaleX: 0.95,
   verifyTracking: 0,
+  verifyPipeGapLeft: 8,
+  verifyPipeGapRight: 8,
+  verifyRightScaleX: 0.95,
+  verifyRightTracking: 0,
+  verifyRightOffsetX: 0,
   verifyIconSize: 31,
   verifyIconGap: 7,
   // 右下角角标（第1层Logo/文字 · 第2层相机/徽章 · 第3层防伪编号）
@@ -378,10 +383,40 @@ function renderClassicCheckin(ctx, width, height, state) {
         const baselineY = vy - 2 * u;
         const iconCy = baselineY - vFontSize * 0.35;
         drawShieldIcon(ctx, vx + iconSize * 0.44, iconCy, iconSize, `rgba(255,255,255,${vAlpha})`);
-        drawTrackedText(ctx, state.verifyText.trim(), vx + iconSize + cal.verifyIconGap * u, baselineY, {
-          tracking: vTracking,
-          scaleX: vScaleX,
-        });
+        const rawVerify = state.verifyText.trim();
+        const textStartX = vx + iconSize + cal.verifyIconGap * u;
+        const pipeMatch = rawVerify.match(/^(.*?)\s*([|｜])\s*(.*)$/);
+        if (pipeMatch) {
+          const leftPart = pipeMatch[1].trim();
+          const pipeChar = pipeMatch[2];
+          const rightPart = pipeMatch[3].trim();
+          let curX = textStartX;
+          if (leftPart) {
+            curX += drawTrackedText(ctx, leftPart, curX, baselineY, {
+              tracking: vTracking,
+              scaleX: vScaleX,
+            });
+          }
+          curX += (cal.verifyPipeGapLeft ?? 8) * u;
+          curX += drawTrackedText(ctx, pipeChar, curX, baselineY, {
+            tracking: 0,
+            scaleX: vScaleX,
+          });
+          curX += (cal.verifyPipeGapRight ?? 8) * u + (cal.verifyRightOffsetX ?? 0) * u;
+          if (rightPart) {
+            const rightScaleX = cal.verifyRightScaleX ?? vScaleX;
+            const rightTracking = (cal.verifyRightTracking ?? cal.verifyTracking ?? 0) * u;
+            drawTrackedText(ctx, rightPart, curX, baselineY, {
+              tracking: rightTracking,
+              scaleX: rightScaleX,
+            });
+          }
+        } else {
+          drawTrackedText(ctx, rawVerify, textStartX, baselineY, {
+            tracking: vTracking,
+            scaleX: vScaleX,
+          });
+        }
         ctx.restore();
 
         cursorY -= cal.verifyGap * u;
