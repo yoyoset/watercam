@@ -74,6 +74,16 @@
         </div>
         <div class="template-grid" id="templateGrid"></div>
         <div class="template-notice" id="templateNotice" hidden></div>
+        <div class="vault-unlock-box">
+          <div class="vault-unlock-row">
+            <input type="password" id="vaultPassInput" placeholder="输入专属模板口令解锁..." autocomplete="off" />
+            <button type="button" class="btn btn-sm btn-primary" id="vaultUnlockBtn">解锁模板</button>
+          </div>
+          <label class="vault-remember-row">
+            <input type="checkbox" id="vaultRememberCheck" checked />
+            <span>默认缓存记住（不勾选则仅本次页面有效，刷新失效）</span>
+          </label>
+        </div>
       </div>
 
       <!-- 2. 核心字段 -->
@@ -107,10 +117,10 @@
 
         <div class="field">
           <label for="locationInput">
-            <span>地点</span>
+            <span>地点 <span class="char-counter" id="locationCounter"></span></span>
             <button type="button" class="btn btn-sm btn-ghost" id="savePresetBtn" style="padding: 2px 6px;">+ 存为常用</button>
           </label>
-          <input type="text" id="locationInput" placeholder="输入省市区街道或地点名称" />
+          <input type="text" id="locationInput" maxlength="19" placeholder="输入省市区街道或地点名称（最多19字）" />
           <div class="presets-bar" id="presetsBar"></div>
         </div>
 

@@ -1,4 +1,5 @@
 import { APP_CONFIG } from './config.js';
+import { encryptTemplatePayload } from './vault.js';
 import {
   DEFAULT_CALIBRATION,
   getAllTemplates,
@@ -900,6 +901,34 @@ function bindEvents() {
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 4000);
     showToast(`已下载模板文件 ${name}.watercam.json`);
+  });
+  $('downloadEncFileBtn').addEventListener('click', async () => {
+    const pass = $('exportVaultPass').value.trim();
+    if (!pass) {
+      showToast('请先输入专属口令再加密导出');
+      $('exportVaultPass').focus();
+      return;
+    }
+    const name = $('exportTplName').value.trim() || 'watercam-template';
+    const payload = buildCurrentTemplatePayload(name, '口令加密专属定制模板');
+    payload.scope = 'vault';
+    payload.badge = '专属';
+    payload.notice = '当前为口令解锁的专属定制模板，仅在本地浏览器内存中解密使用。';
+    try {
+      const { filename, jsonText } = await encryptTemplatePayload(payload, pass);
+      const blob = new Blob([jsonText], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 4000);
+      showToast(`已导出加密包 ${filename}，放入 vault/ 目录部署即可`, 4200);
+    } catch (err) {
+      showToast(`加密导出失败：${err.message}`);
+    }
   });
 
   // 保存为模板弹窗（只有点确认保存才真正写入本地模板库）

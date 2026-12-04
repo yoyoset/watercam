@@ -1,4 +1,4 @@
-const CACHE_NAME = 'watercam-v40';
+const CACHE_NAME = 'watercam-v42';
 const ASSETS = [
   './',
   './index.html',
@@ -7,6 +7,7 @@ const ASSETS = [
   './calibrate.css',
   './config.js',
   './exif.js',
+  './vault.js',
   './templates.js',
   './app.js',
   './calibrate.js',

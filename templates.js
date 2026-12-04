@@ -2,6 +2,7 @@
  * 声明式水印模板库与高分辨率 Canvas 渲染引擎
  * 扩展新模板只需在 TEMPLATES 数组中新增一项配置与 render 函数即可
  */
+import { getUnlockedVaultRawTemplates } from './vault.js';
 
 const FONT_SANS =
   '"MiSans", "PingFang SC", "Hiragino Sans GB", "HarmonyOS Sans SC", "Noto Sans CJK SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif';
@@ -269,8 +270,8 @@ function drawGuillochePattern(ctx, x, y, w, h, u, intensity = 0.72) {
 
 /** 工具：绘制盾牌勾选图标（顶部带微弯弧度，底部圆润收尖） */
 function drawShieldIcon(ctx, cx, cy, size, color) {
-  const w = size * 0.86;
-  const h = size;
+  const w = size * 0.74;
+  const h = size * 1.06;
   const top = cy - h / 2;
   const left = cx - w / 2;
   const right = left + w;
@@ -727,6 +728,7 @@ export const TEMPLATES = [
     scope: 'public',
     owner: '通用标准模板',
     description: '黄标蓝字时间胶囊 + 黄色竖线地址日期，纯净无第三方 Logo，支持自由上传自有图标',
+    maxLocationChars: 19,
     fields: ['tagText', 'time', 'date', 'weekday', 'location', 'verifyText', 'corner'],
     assets: {
       logoPresets: [],
@@ -909,6 +911,7 @@ export function loadCustomTemplates() {
       ...item,
       scope: 'custom',
       badge: item.badge || '精校',
+      maxLocationChars: item.maxLocationChars !== undefined ? item.maxLocationChars : 19,
       fields: item.fields || ['tagText', 'time', 'date', 'weekday', 'location', 'verifyText', 'corner'],
       assets: item.assets || { logoPresets: [], cornerLogoPresets: [] },
       render: renderClassicCheckin,
@@ -930,6 +933,7 @@ export function saveCustomTemplate(tplConfig) {
     owner: '本地精校模板',
     description: (tplConfig.description || '通过模板精校页面校准保存的专属模板').trim(),
     baseTemplateId: tplConfig.baseTemplateId || 'classic_checkin',
+    maxLocationChars: tplConfig.maxLocationChars !== undefined ? tplConfig.maxLocationChars : 19,
     assets: tplConfig.assets || { logoPresets: [], cornerLogoPresets: [] },
     defaults: tplConfig.defaults || {},
     calibration: { ...DEFAULT_CALIBRATION, ...(tplConfig.calibration || {}) },
@@ -953,9 +957,13 @@ export function deleteCustomTemplate(id) {
   return loadCustomTemplates();
 }
 
-/** 获取全部模板（内置 + 本地精校保存） */
+/** 获取全部模板（内置 + 本地精校保存 + 已解锁加密模板） */
 export function getAllTemplates() {
-  return [...TEMPLATES, ...loadCustomTemplates()];
+  const vaultList = getUnlockedVaultRawTemplates().map((item) => ({
+    ...item,
+    render: renderClassicCheckin,
+  }));
+  return [...TEMPLATES, ...loadCustomTemplates(), ...vaultList];
 }
 
 export function getTemplateById(id) {

@@ -10,6 +10,7 @@ import {
   generateRandomCode,
 } from './templates.js';
 import { injectExifDateTime } from './exif.js';
+import { unlockVaultTemplateByPassphrase, lockVaultTemplate } from './vault.js';
 
 const STORAGE_KEY = 'watercam_state_v1';
 const PRESETS_KEY = 'watercam_presets_v1';
@@ -298,6 +299,7 @@ function applyTemplate(tpl, { silent = false, updateUrl = true } = {}) {
   saveState();
   renderTemplatesUI();
   updateFieldVisibility();
+  syncLocationLimit({ notify: !silent });
   renderPreview();
   if (!silent) showToast(`已切换至「${tpl.name}」模板`);
 }
@@ -311,7 +313,7 @@ function renderTemplatesUI() {
   const groups = [
     { key: 'public', label: '通用模板（默认 · 无第三方 Logo）' },
     { key: 'custom', label: '本地精校模板（已校准保存）' },
-    { key: 'personal', label: '个人定制模板（按需选择 · 版权归属个人）' },
+    { key: 'vault', label: '专属定制模板（口令已解锁）' },
   ];
 
   for (const grp of groups) {
@@ -357,6 +359,26 @@ function renderTemplatesUI() {
         });
         actions.append(editLink, delBtn);
         btn.appendChild(actions);
+      } else if (tpl.scope === 'vault') {
+        const actions = document.createElement('div');
+        actions.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:6px;';
+        const tag = document.createElement('span');
+        tag.style.cssText = 'font-size:11px;color:var(--text-muted);';
+        tag.textContent = tpl.remembered ? '已缓存在本机' : '仅本次有效';
+
+        const lockBtn = document.createElement('span');
+        lockBtn.className = 'btn btn-sm btn-ghost';
+        lockBtn.style.cssText = 'padding:2px 8px;font-size:11px;';
+        lockBtn.textContent = '锁定清除';
+        lockBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          lockVaultTemplate(tpl.id);
+          if (state.templateId === tpl.id) applyTemplate(TEMPLATES[0], { silent: true });
+          else renderTemplatesUI();
+          showToast(`已锁定并清除专属模板「${tpl.name}」`);
+        });
+        actions.append(tag, lockBtn);
+        btn.appendChild(actions);
       }
       btn.addEventListener('click', () => applyTemplate(tpl));
       grid.appendChild(btn);
@@ -389,11 +411,49 @@ function renderPresetsUI() {
     chip.addEventListener('click', () => {
       state.location = loc;
       $('locationInput').value = loc;
+      syncLocationLimit({ notify: true });
       saveState();
       renderPreview();
     });
     bar.appendChild(chip);
   });
+}
+
+function getMaxLocationChars() {
+  const tpl = getTemplateById(state.templateId);
+  return tpl?.maxLocationChars ?? null;
+}
+
+function syncLocationLimit({ notify = false } = {}) {
+  const maxChars = getMaxLocationChars();
+  const input = $('locationInput');
+  const counter = $('locationCounter');
+  if (!input) return;
+
+  if (maxChars) {
+    input.maxLength = maxChars;
+    input.placeholder = `输入省市区街道或地点名称（最多${maxChars}字）`;
+    const chars = [...(state.location || '')];
+    if (chars.length > maxChars) {
+      state.location = chars.slice(0, maxChars).join('');
+      input.value = state.location;
+      saveState();
+      if (notify) showToast(`当前模板地址限 ${maxChars} 字以内（单行），已自动截断`);
+    }
+    if (counter) {
+      const len = [...(state.location || '')].length;
+      counter.textContent = `${len}/${maxChars} 字（单行）`;
+      counter.classList.toggle('at-limit', len >= maxChars);
+    }
+  } else {
+    input.removeAttribute('maxlength');
+    input.placeholder = '输入省市区街道或地点名称（支持多行）';
+    if (counter) {
+      const len = [...(state.location || '')].length;
+      counter.textContent = `${len} 字（支持多行）`;
+      counter.classList.remove('at-limit');
+    }
+  }
 }
 
 function updateFieldVisibility() {
@@ -418,6 +478,7 @@ function syncInputsFromState() {
   $('cornerBadgeInput').value = state.cornerBadge;
   $('codePrefixInput').value = state.codePrefix;
   $('codeInput').value = state.antiFakeCode;
+  syncLocationLimit();
 
   $('fontWeightSelect').value = String(state.fontWeight);
   $('scaleRange').value = String(state.scale);
@@ -662,7 +723,37 @@ function bindEvents() {
   bindText('timeInput', 'time', false);
   bindText('weekdayInput', 'weekday', false);
   bindText('tagInput', 'tagText');
-  bindText('locationInput', 'location');
+
+  // 地点输入支持按模板限制字数（兼容中文输入法合成）
+  let locComposing = false;
+  const locEl = $('locationInput');
+  const applyLocationInput = () => {
+    const maxChars = getMaxLocationChars();
+    let val = locEl.value;
+    if (maxChars) {
+      const chars = [...val];
+      if (chars.length > maxChars) {
+        val = chars.slice(0, maxChars).join('');
+        locEl.value = val;
+      }
+    }
+    state.location = val;
+    syncLocationLimit();
+    saveState();
+    renderPreview();
+    ensureWatermarkFontsLoaded().then(() => {
+      if (state.photoImage) renderPreview();
+    });
+  };
+  locEl.addEventListener('compositionstart', () => { locComposing = true; });
+  locEl.addEventListener('compositionend', () => {
+    locComposing = false;
+    applyLocationInput();
+  });
+  locEl.addEventListener('input', () => {
+    if (!locComposing) applyLocationInput();
+  });
+
   bindText('remarkInput', 'remark');
   bindText('verifyInput', 'verifyText');
   bindText('cornerTitleInput', 'cornerTitle');
@@ -772,6 +863,40 @@ function bindEvents() {
     saveState();
     renderPreview();
     showToast('已恢复右下角文字角标');
+  });
+
+  // 口令解锁专属定制模板
+  const handleVaultUnlock = async () => {
+    const passInput = $('vaultPassInput');
+    const remember = Boolean($('vaultRememberCheck')?.checked);
+    const pass = passInput.value.trim();
+    if (!pass) {
+      showToast('请输入专属模板口令');
+      passInput.focus();
+      return;
+    }
+    const btn = $('vaultUnlockBtn');
+    const oldText = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = '解密中...';
+    try {
+      const tpl = await unlockVaultTemplateByPassphrase(pass, { remember });
+      passInput.value = '';
+      applyTemplate(tpl, { silent: true });
+      showToast(`已解锁「${tpl.name}」（${remember ? '已缓存本机' : '仅本次页面有效'}）`, 3200);
+    } catch (err) {
+      showToast(err.message || '口令无效或解锁失败', 3200);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = oldText;
+    }
+  };
+  $('vaultUnlockBtn').addEventListener('click', handleVaultUnlock);
+  $('vaultPassInput').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      handleVaultUnlock();
+    }
   });
 
   // 换编号

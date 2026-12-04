@@ -313,6 +313,18 @@ body {
   justify-content: space-between;
 }
 
+.char-counter {
+  font-size: 11px;
+  color: var(--text-muted);
+  margin-left: 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+.char-counter.at-limit {
+  color: var(--accent);
+  font-weight: 600;
+}
+
 input[type="text"],
 input[type="date"],
 input[type="time"],
@@ -673,4 +685,43 @@ details.advanced-box[open] .advanced-toggle-pill::after {
   #previewCanvas {
     max-height: 56vh;
   }
+}
+
+/* 加密专属模板口令解锁区 */
+.vault-unlock-box {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.vault-unlock-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.vault-unlock-row input {
+  flex: 1;
+  min-width: 0;
+  padding: 7px 10px;
+  font-size: 12px;
+}
+
+.vault-remember-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--text-muted);
+  cursor: pointer;
+  user-select: none;
+}
+
+.vault-remember-row input[type="checkbox"] {
+  width: auto;
+  margin: 0;
+  accent-color: var(--primary);
 }

@@ -166,8 +166,8 @@
           </div>
 
           <div class="field">
-            <label for="calLocationInput">地点</label>
-            <input type="text" id="calLocationInput" />
+            <label for="calLocationInput">地点（最多19字）</label>
+            <input type="text" id="calLocationInput" maxlength="19" />
           </div>
 
           <div class="field">
@@ -247,10 +247,15 @@
       <div class="field">
         <textarea id="exportCodeText" rows="10" readonly style="font-family: monospace; font-size: 12px;"></textarea>
       </div>
+      <div class="field">
+        <label for="exportVaultPass">专属口令（可选 · 加密导出为 vault/*.enc）</label>
+        <input type="password" id="exportVaultPass" placeholder="留空则导出明文 .json；填入口令可导出加密 .enc" autocomplete="off" />
+      </div>
       <div class="modal-actions">
         <button type="button" class="btn" id="closeExportCodeBtn">关闭</button>
         <button type="button" class="btn" id="copyExportCodeBtn">复制 JSON</button>
-        <button type="button" class="btn btn-accent" id="downloadTplFileBtn">下载模板文件 (.json)</button>
+        <button type="button" class="btn" id="downloadTplFileBtn">下载明文 (.json)</button>
+        <button type="button" class="btn btn-accent" id="downloadEncFileBtn">加密导出 (.enc)</button>
       </div>
     </div>
   </div>
