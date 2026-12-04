@@ -165,11 +165,13 @@ export const DEFAULT_CALIBRATION = {
   cornerSubSize: 23,
   cornerSubTracking: 0,
   cornerBadgeSize: 18.8,
+  cornerBadgeScaleX: 0.84,
   cornerBadgeTracking: 0,
   cornerBadgeH: 26,
+  cornerBadgeRadius: 2,
   cornerSubBadgeGap: 5,
   cornerRow2Gap: 7,
-  cornerRow2Opacity: 0.76,
+  cornerRow2Opacity: 0.92,
   cornerTitleSize: 27,
   cornerTitleTracking: 0,
   cornerLogoOffsetX: 0,
@@ -612,8 +614,8 @@ function renderClassicCheckin(ctx, width, height, state) {
         const codeFull = `${state.codePrefix || ''} ${state.antiFakeCode || ''}`.trim();
         if (codeFull) {
           const codeSize = cal.cornerCodeSize * u;
-          ctx.font = `500 ${codeSize}px ${FONT_SANS}`;
-          ctx.fillStyle = 'rgba(255, 255, 255, 0.95)';
+          ctx.font = `600 ${codeSize}px ${FONT_SANS}`;
+          ctx.fillStyle = '#ffffff';
           drawTrackedText(ctx, codeFull, rightX - 2 * u, cornerY, {
             tracking: cal.cornerCodeTracking * u,
             align: 'right',
@@ -621,11 +623,13 @@ function renderClassicCheckin(ctx, width, height, state) {
           cornerY -= codeSize + cal.cornerCodeGap * u;
         }
 
-        // 2.2 角标第 2 层：左侧文字（如“相机”）与右侧圆角徽章（如“真实可验”）各自独立绘制
+        // 2.2 角标第 2 层：左侧文字（如“相机”）与右侧徽章（如“真实可验”）各自独立绘制
         const subSize = cal.cornerSubSize * u;
         const subTracking = cal.cornerSubTracking * u;
         const badgeFontSize = cal.cornerBadgeSize * u;
+        const badgeScaleX = cal.cornerBadgeScaleX ?? 0.84;
         const badgeTracking = cal.cornerBadgeTracking * u;
+        const badgeRadius = (cal.cornerBadgeRadius ?? 2) * u;
         const badgeText = (state.cornerBadge || '').trim();
         const subText = (state.cornerSub || '').trim();
         let row2TotalW = 0;
@@ -635,24 +639,24 @@ function renderClassicCheckin(ctx, width, height, state) {
           let subW = 0;
           const badgeH = cal.cornerBadgeH * u;
           const subBadgeGap = cal.cornerSubBadgeGap * u;
-          const row2Alpha = Math.max(0.1, Math.min(1, cal.cornerRow2Opacity ?? 0.76));
+          const row2Alpha = Math.max(0.1, Math.min(1, cal.cornerRow2Opacity ?? 0.92));
 
           ctx.save();
           ctx.globalAlpha = cornerAlpha * row2Alpha;
 
-          // 独立绘制右侧圆角徽章
+          // 独立绘制右侧硬朗直角徽章（瘦高字形）
           if (badgeText) {
-            ctx.font = `700 ${badgeFontSize}px ${FONT_SANS}`;
-            const badgeTextW = measureTrackedText(ctx, badgeText, badgeTracking, 1);
-            const badgePadX = 4.5 * u;
+            ctx.font = `600 ${badgeFontSize}px "Microsoft YaHei", "PingFang SC", "Noto Sans", sans-serif`;
+            const badgeTextW = measureTrackedText(ctx, badgeText, badgeTracking, badgeScaleX);
+            const badgePadX = 3.5 * u;
             badgeW = badgeTextW + badgePadX * 2;
             const bx = rightX - badgeW;
             const by = cornerY - badgeH + 3 * u;
 
             ctx.save();
             ctx.shadowBlur = 4 * u;
-            roundRectPath(ctx, bx, by, badgeW, badgeH, 4.5 * u);
-            ctx.fillStyle = 'rgba(242, 246, 250, 0.84)';
+            roundRectPath(ctx, bx, by, badgeW, badgeH, badgeRadius);
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
             ctx.fill();
             ctx.shadowColor = 'transparent';
             ctx.fillStyle = '#1f2937';
@@ -667,6 +671,7 @@ function renderClassicCheckin(ctx, width, height, state) {
             drawTrackedText(ctx, badgeText, bx + badgeW / 2, bDrawY, {
               tracking: badgeTracking,
               align: 'center',
+              scaleX: badgeScaleX,
             });
             ctx.restore();
           }
@@ -675,7 +680,7 @@ function renderClassicCheckin(ctx, width, height, state) {
           if (subText) {
             ctx.font = `700 ${subSize}px ${FONT_SANS}`;
             subW = measureTrackedText(ctx, subText, subTracking, 1);
-            ctx.fillStyle = 'rgba(255, 255, 255, 0.96)';
+            ctx.fillStyle = '#ffffff';
             drawTrackedText(ctx, subText, rightX - (badgeW ? badgeW + subBadgeGap : 0), cornerY - 1 * u, {
               tracking: subTracking,
               align: 'right',
