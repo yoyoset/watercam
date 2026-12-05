@@ -44,6 +44,8 @@ const FONT_TAG =
   '"WaterCamTag", "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif';
 const FONT_NUM =
   '"WaterCamNum", "DIN Condensed", "Oswald", "Bahnschrift Condensed", "Roboto Condensed", "Arial Narrow", sans-serif';
+const FONT_MONO =
+  '"Roboto Mono", "JetBrains Mono", "SF Mono", "Consolas", "Menlo", monospace';
 
 /** 工具：绘制圆角矩形路径 */
 function roundRectPath(ctx, x, y, w, h, r) {
@@ -120,6 +122,48 @@ function drawTrackedText(ctx, text, x, y, { tracking = 0, scaleX = 1, align = 'l
       dx += ctx.measureText(chars[i]).width + tracking;
     }
   }
+  ctx.restore();
+  return totalUnscaled * scaleX;
+}
+
+/** 工具：计算等宽防伪码的固定单元格宽度（确保 1/i/j 与 W/M/0 等字符占宽完全一致） */
+function getMonospaceCellWidth(ctx, fontSize) {
+  return Math.max(ctx.measureText('W').width, ctx.measureText('0').width, fontSize * 0.62);
+}
+
+/** 工具：测量等宽防伪码总宽度 */
+function measureMonospaceCode(ctx, code, fontSize, tracking = 0, scaleX = 1) {
+  if (!code) return 0;
+  const chars = [...code];
+  const cellW = getMonospaceCellWidth(ctx, fontSize);
+  const totalUnscaled = chars.length * cellW + Math.max(0, chars.length - 1) * tracking;
+  return totalUnscaled * scaleX;
+}
+
+/** 工具：按固定步进栅格绘制等宽防伪码（每个字符在等宽格内居中） */
+function drawMonospaceCode(ctx, code, x, y, fontSize, { tracking = 0, scaleX = 1, align = 'left' } = {}) {
+  if (!code) return 0;
+  const chars = [...code];
+  const cellW = getMonospaceCellWidth(ctx, fontSize);
+  const totalUnscaled = chars.length * cellW + Math.max(0, chars.length - 1) * tracking;
+
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(scaleX, 1);
+  ctx.textAlign = 'left';
+
+  let startX = 0;
+  if (align === 'right') startX = -totalUnscaled;
+  else if (align === 'center') startX = -totalUnscaled / 2;
+
+  let dx = startX;
+  for (let i = 0; i < chars.length; i++) {
+    const ch = chars[i];
+    const charW = ctx.measureText(ch).width;
+    ctx.fillText(ch, dx + (cellW - charW) / 2, 0);
+    dx += cellW + tracking;
+  }
+
   ctx.restore();
   return totalUnscaled * scaleX;
 }
@@ -388,14 +432,56 @@ export function getWeekdayLabel(dateStr) {
   return names[d.getDay()];
 }
 
-/** 工具：生成 14 位大写字母+数字随机编码 */
-export function generateRandomCode(len = 14) {
-  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  let out = '';
-  for (let i = 0; i < len; i++) {
-    out += chars[Math.floor(Math.random() * chars.length)];
+/** 工具：安全随机整数 [0, max) */
+function randomInt(max) {
+  if (max <= 1) return 0;
+  if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
+    const arr = new Uint32Array(1);
+    const limit = Math.floor(0x100000000 / max) * max;
+    let val = 0;
+    do {
+      crypto.getRandomValues(arr);
+      val = arr[0];
+    } while (val >= limit);
+    return val % max;
   }
-  return out;
+  return Math.floor(Math.random() * max);
+}
+
+/** 工具：生成 14 位等宽防伪编码（全大写字母+数字，强制包含 1、I、J 并随机洗牌） */
+export function generateRandomCode(len = 14) {
+  const digits = '0123456789';
+  const upper = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+  const allChars = digits + upper;
+  const required = ['1', 'I', 'J'];
+
+  if (len <= 0) return '';
+
+  const picked = [];
+  for (const ch of required) {
+    if (picked.length < len) picked.push(ch);
+  }
+
+  // 除强制的 '1' 外，额外保证至少 2~3 个数字，使数字分布更均衡
+  const extraDigitsCount = Math.min(len - picked.length, 2 + randomInt(2));
+  for (let k = 0; k < extraDigitsCount; k++) {
+    picked.push(digits[randomInt(digits.length)]);
+  }
+
+  // 其余位从大写字母+数字池中随机抽取
+  while (picked.length < len) {
+    picked.push(allChars[randomInt(allChars.length)]);
+  }
+
+  // Fisher-Yates 洗牌打乱顺序
+  for (let i = picked.length - 1; i > 0; i--) {
+    const j = randomInt(i + 1);
+    const tmp = picked[i];
+    picked[i] = picked[j];
+    picked[j] = tmp;
+  }
+
+  return picked.join('');
 }
 
 /** 格式化日期为 YYYY.MM.DD */
@@ -731,21 +817,42 @@ function renderClassicCheckin(ctx, width, height, state) {
         ctx.shadowBlur = 6 * u;
         ctx.shadowOffsetY = 1.5 * u;
 
-        // 2.1 第 3 层：底部防伪编号小字
-        const codeFull = `${state.codePrefix || ''} ${state.antiFakeCode || ''}`.trim();
-        if (codeFull) {
+        // 2.1 第 3 层：底部防伪编号小字（编码部分采用等宽字体 + 固定栅格绘制，确保所有字母数字宽度一致）
+        const prefixText = (state.codePrefix || '').trim();
+        const codeText = (state.antiFakeCode || '').trim();
+        if (prefixText || codeText) {
           const codeSize = cal.cornerCodeSize * u;
           const codeScaleX = cal.cornerCodeScaleX ?? 1;
+          const codeTracking = cal.cornerCodeTracking * u;
           const row3Alpha = Math.max(0.1, Math.min(1, cal.cornerRow3Opacity ?? 1));
+          const anchorX = rightX - 2 * u;
+
           ctx.save();
           ctx.globalAlpha = cornerAlpha * row3Alpha;
-          ctx.font = `600 ${codeSize}px ${FONT_SANS}`;
           ctx.fillStyle = '#ffffff';
-          drawTrackedText(ctx, codeFull, rightX - 2 * u, cornerY, {
-            tracking: cal.cornerCodeTracking * u,
-            scaleX: codeScaleX,
-            align: 'right',
-          });
+
+          let codeDrawnW = 0;
+          if (codeText) {
+            ctx.font = `600 ${codeSize}px ${FONT_MONO}`;
+            codeDrawnW = drawMonospaceCode(ctx, codeText, anchorX, cornerY, codeSize, {
+              tracking: codeTracking,
+              scaleX: codeScaleX,
+              align: 'right',
+            });
+          }
+
+          if (prefixText) {
+            ctx.font = `600 ${codeSize}px ${FONT_SANS}`;
+            const gapW = codeText
+              ? (ctx.measureText(' ').width + codeTracking) * codeScaleX
+              : 0;
+            drawTrackedText(ctx, prefixText, anchorX - codeDrawnW - gapW, cornerY, {
+              tracking: codeTracking,
+              scaleX: codeScaleX,
+              align: 'right',
+            });
+          }
+
           ctx.restore();
           cornerY -= codeSize + cal.cornerCodeGap * u;
         }
@@ -1037,13 +1144,21 @@ export const TEMPLATES = [
         ctx.drawImage(state.logoImage, cardX, cardY - drawH - 16 * u, drawW, drawH);
       }
 
-      // 右下角编号
+      // 右下角编号（等宽绘制）
       if (state.showCorner && state.antiFakeCode) {
-        ctx.font = `500 ${15 * u}px ${FONT_NUM}, ${FONT_SANS}`;
+        const idSize = 15 * u;
+        const anchorX = width - 22 * u;
+        const anchorY = height - 16 * u;
         ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
+        ctx.font = `500 ${idSize}px ${FONT_MONO}`;
+        const codeW = drawMonospaceCode(ctx, state.antiFakeCode, anchorX, anchorY, idSize, {
+          align: 'right',
+        });
+        ctx.font = `500 ${idSize}px ${FONT_NUM}, ${FONT_SANS}`;
+        const spaceW = ctx.measureText(' ').width;
         ctx.textAlign = 'right';
         ctx.textBaseline = 'alphabetic';
-        ctx.fillText(`ID ${state.antiFakeCode}`, width - 22 * u, height - 16 * u);
+        ctx.fillText('ID', anchorX - codeW - spaceW, anchorY);
       }
 
       ctx.restore();

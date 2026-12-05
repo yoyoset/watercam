@@ -606,6 +606,7 @@ async function ensureWatermarkFontsLoaded() {
       document.fonts.load(`${state.fontWeight || 500} 36px "Inter"`, '0123456789.'),
       document.fonts.load('500 36px "Noto Sans"', '0123456789.'),
       document.fonts.load(`${state.fontWeight || 500} 36px "Roboto"`, '0123456789.'),
+      document.fonts.load('600 24px "Roboto Mono"', `${state.antiFakeCode || ''}0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ`),
       document.fonts.load(`${state.fontWeight || 500} 36px "MiSans"`, bodySample),
       document.fonts.load('700 22px "MiSans"', `${state.cornerSub || ''}${state.cornerBadge || ''}`),
     ]);

@@ -725,3 +725,8 @@ details.advanced-box[open] .advanced-toggle-pill::after {
   margin: 0;
   accent-color: var(--primary);
 }
+
+#codeInput,
+#calCodeInput {
+  font-family: "Roboto Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}

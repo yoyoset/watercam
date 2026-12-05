@@ -1081,6 +1081,7 @@ async function ensureCalFontsLoaded() {
       document.fonts.load(`${rs.fontWeight || 500} 36px "Inter"`, '0123456789.'),
       document.fonts.load('500 36px "Noto Sans"', '0123456789.'),
       document.fonts.load(`${rs.fontWeight || 500} 36px "Roboto"`, '0123456789.'),
+      document.fonts.load('600 24px "Roboto Mono"', `${rs.antiFakeCode || ''}0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ`),
       document.fonts.load(`${rs.fontWeight || 500} 36px "MiSans"`, sample),
     ]);
   } catch (_) {}
