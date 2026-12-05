@@ -1,4 +1,4 @@
-const CACHE_NAME = 'watercam-v51';
+const CACHE_NAME = 'watercam-v52';
 const ASSETS = [
   './',
   './index.html',
