@@ -684,9 +684,12 @@ function renderClassicCheckin(ctx, width, height, state) {
       const numScaleX = cal.timeScaleX;
       const numTracking = cal.timeTracking * u;
       const timeTextW = measureTrackedText(ctx, timeText, numTracking, numScaleX);
+      // 时间区域采用固定参考宽度（以 "00:00" 为基准），避免 11:11 等窄数字导致胶囊缩窄
+      const refTimeW = measureTrackedText(ctx, '00:00', numTracking, numScaleX);
+      const timeSlotW = Math.max(timeTextW, refTimeW);
 
       const gapTagTime = tagText ? cal.gapTagTime * u : 0;
-      const capsuleW = capsulePadLeft + tagBoxW + gapTagTime + timeTextW + capsulePadRight;
+      const capsuleW = capsulePadLeft + tagBoxW + gapTagTime + timeSlotW + capsulePadRight;
       const baseCapsuleY = cursorY - capsuleH;
       const capsuleX = padX + (cal.capsuleOffsetX || 0) * u;
       const capsuleY = baseCapsuleY + (cal.capsuleOffsetY || 0) * u;
@@ -744,8 +747,14 @@ function renderClassicCheckin(ctx, width, height, state) {
         });
       }
 
-      // 右侧上亮蓝下藏青黑垂直渐变 + 粗白描边窄高时间数字（支持独立 XY 偏移）
-      const timeX = capsuleX + capsulePadLeft + tagBoxW + gapTagTime + (cal.timeOffsetX || 0) * u;
+      // 右侧上亮蓝下藏青黑垂直渐变 + 粗白描边窄高时间数字（在固定时间槽内水平居中，支持独立 XY 偏移）
+      const timeX =
+        capsuleX +
+        capsulePadLeft +
+        tagBoxW +
+        gapTagTime +
+        (timeSlotW - timeTextW) / 2 +
+        (cal.timeOffsetX || 0) * u;
       const timeCenterY = capsuleY + capsuleH / 2 + (cal.timeOffsetY || 0) * u;
       ctx.save();
       ctx.translate(timeX, timeCenterY);
