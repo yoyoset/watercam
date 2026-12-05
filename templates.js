@@ -448,40 +448,15 @@ function randomInt(max) {
   return Math.floor(Math.random() * max);
 }
 
-/** 工具：生成 14 位等宽防伪编码（全大写字母+数字，强制包含 1、I、J 并随机洗牌） */
+/** 工具：生成 14 位大写字母+数字纯随机防伪编码（渲染时按固定字符位置等宽对齐） */
 export function generateRandomCode(len = 14) {
-  const digits = '0123456789';
-  const upper = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
-  const allChars = digits + upper;
-  const required = ['1', 'I', 'J'];
-
+  const chars = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ';
   if (len <= 0) return '';
-
-  const picked = [];
-  for (const ch of required) {
-    if (picked.length < len) picked.push(ch);
+  let out = '';
+  for (let i = 0; i < len; i++) {
+    out += chars[randomInt(chars.length)];
   }
-
-  // 除强制的 '1' 外，额外保证至少 2~3 个数字，使数字分布更均衡
-  const extraDigitsCount = Math.min(len - picked.length, 2 + randomInt(2));
-  for (let k = 0; k < extraDigitsCount; k++) {
-    picked.push(digits[randomInt(digits.length)]);
-  }
-
-  // 其余位从大写字母+数字池中随机抽取
-  while (picked.length < len) {
-    picked.push(allChars[randomInt(allChars.length)]);
-  }
-
-  // Fisher-Yates 洗牌打乱顺序
-  for (let i = picked.length - 1; i > 0; i--) {
-    const j = randomInt(i + 1);
-    const tmp = picked[i];
-    picked[i] = picked[j];
-    picked[j] = tmp;
-  }
-
-  return picked.join('');
+  return out;
 }
 
 /** 格式化日期为 YYYY.MM.DD */
