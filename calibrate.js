@@ -1258,6 +1258,7 @@ async function loadBaseTemplate(tplId) {
   renderTreeUI();
   renderInspectorUI();
   renderCalCanvas();
+  ensureCalFontsLoaded().then(() => renderCalCanvas());
 }
 
 function createDemoRefPhoto() {
@@ -1691,9 +1692,17 @@ function bindEvents() {
     e.target.value = '';
   });
   $('calClearLogoBtn').addEventListener('click', () => {
+    pushSnapshot();
     calState.renderState.logoImage = null;
     calState.renderState.showLogo = false;
     $('calShowLogoToggle').checked = false;
+    const logoNode = findNodeInTree(calState.templateV2?.roots, 'brand_logo') || findNodeInTree(calState.templateV2?.roots, 'mw_brand_logo');
+    if (logoNode && logoNode.assetId) {
+      if (calState.templateV2?.assets) delete calState.templateV2.assets[logoNode.assetId];
+      logoNode.assetId = '';
+    }
+    setDirty(true);
+    renderInspectorUI();
     renderCalCanvas();
   });
 
@@ -1718,7 +1727,15 @@ function bindEvents() {
     e.target.value = '';
   });
   $('calClearCornerLogoBtn').addEventListener('click', () => {
+    pushSnapshot();
     calState.renderState.cornerLogoImage = null;
+    const cNode = findNodeInTree(calState.templateV2?.roots, 'corner_logo_img');
+    if (cNode && cNode.assetId) {
+      if (calState.templateV2?.assets) delete calState.templateV2.assets[cNode.assetId];
+      cNode.assetId = '';
+    }
+    setDirty(true);
+    renderInspectorUI();
     renderCalCanvas();
   });
 
@@ -1726,6 +1743,7 @@ function bindEvents() {
     $(id).addEventListener('input', (e) => {
       calState.renderState[key] = e.target.value;
       renderCalCanvas();
+      ensureCalFontsLoaded().then(() => renderCalCanvas());
     });
   };
   bindRsText('calTagInput', 'tagText');
@@ -1922,7 +1940,19 @@ function bindEvents() {
 
 async function ensureCalFontsLoaded() {
   if (!document.fonts || !document.fonts.load) return;
+  const rs = calState.renderState;
+  const bodySample = `${rs.location || ''}${rs.date || ''}${rs.weekday || ''}${rs.verifyText || ''}${rs.cornerSub || ''}${rs.cornerBadge || ''}${rs.codePrefix || ''}${rs.antiFakeCode || ''}0123456789.`;
   try {
+    await Promise.all([
+      document.fonts.load('600 48px "WaterCamNum"', rs.time || '14:03'),
+      document.fonts.load('900 40px "WaterCamTag"', rs.tagText || '打卡'),
+      document.fonts.load(`${rs.fontWeight || 500} 36px "Inter"`, '0123456789.'),
+      document.fonts.load('500 36px "Noto Sans"', '0123456789.'),
+      document.fonts.load(`${rs.fontWeight || 500} 36px "Roboto"`, '0123456789.'),
+      document.fonts.load('600 24px "Roboto Mono"', `${rs.antiFakeCode || ''}0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ`),
+      document.fonts.load(`${rs.fontWeight || 500} 36px "MiSans"`, bodySample),
+      document.fonts.load('700 22px "MiSans"', `${rs.cornerSub || ''}${rs.cornerBadge || ''}`),
+    ]);
     await document.fonts.ready;
   } catch (_) {}
 }

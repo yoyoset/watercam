@@ -332,6 +332,9 @@ function applyTemplate(tpl, { silent = false, updateUrl = true } = {}) {
   updateFieldVisibility();
   syncLocationLimit({ notify: !silent });
   preloadTemplateAssets(tpl).then(() => renderPreview());
+  ensureWatermarkFontsLoaded().then(() => {
+    if (state.photoImage) renderPreview();
+  });
   renderPreview();
   if (!silent) showToast(`已切换至「${tpl.name}」模板`);
 }
@@ -494,11 +497,15 @@ function updateFieldVisibility() {
   const tpl = getTemplateById(state.templateId);
   const meta = tpl?.meta || extractTemplateMeta(tpl);
   const fields = meta?.fields || [];
+  const hasEmbeddedBrandLogo = Boolean(tpl?.assets && Object.keys(tpl.assets).some((k) => k.includes('brand_logo')));
+  const hasEmbeddedCornerLogo = Boolean(tpl?.assets && Object.keys(tpl.assets).some((k) => k.includes('corner_logo')));
+  const hasBrandLogo = Boolean(state.logoImage || hasEmbeddedBrandLogo);
+  const hasCornerLogo = Boolean(state.cornerLogoImage || hasEmbeddedCornerLogo);
   $('remarkField').style.display = fields.includes('remark') ? 'flex' : 'none';
-  $('logoScaleWrap').style.display = state.logoImage && state.showLogo ? 'flex' : 'none';
-  $('cornerLogoScaleWrap').style.display = state.cornerLogoImage ? 'flex' : 'none';
-  $('cornerTitleInput').disabled = Boolean(state.cornerLogoImage);
-  $('cornerTitleInput').placeholder = state.cornerLogoImage ? '已由角标 Logo 替代' : '';
+  $('logoScaleWrap').style.display = hasBrandLogo && state.showLogo ? 'flex' : 'none';
+  $('cornerLogoScaleWrap').style.display = hasCornerLogo ? 'flex' : 'none';
+  $('cornerTitleInput').disabled = hasCornerLogo;
+  $('cornerTitleInput').placeholder = hasCornerLogo ? '已由角标 Logo 替代' : '';
 
   const customWrap = $('customExposeToggles');
   if (customWrap) {
@@ -660,7 +667,11 @@ async function exportWatermarkedImage() {
     return;
   }
 
-  await ensureWatermarkFontsLoaded();
+  const tpl = getTemplateById(state.templateId);
+  await Promise.all([
+    ensureWatermarkFontsLoaded(),
+    preloadTemplateAssets(tpl),
+  ]);
 
   const exportCanvas = document.createElement('canvas');
   drawComposition(exportCanvas);
@@ -719,6 +730,10 @@ function bindEvents() {
       $('canvasStage').classList.add('has-image');
       $('emptyHint').style.display = 'none';
       renderPreview();
+      const tpl = getTemplateById(state.templateId);
+      Promise.all([ensureWatermarkFontsLoaded(), preloadTemplateAssets(tpl)]).then(() => {
+        if (state.photoImage) renderPreview();
+      });
       showToast(`已加载照片（${img.naturalWidth}×${img.naturalHeight}）`);
     });
     e.target.value = '';
@@ -1082,7 +1097,7 @@ function init() {
     const savedTpl = getTemplateById(state.templateId);
     if (savedTpl.scope === 'personal' || state.logoPreset || state.cornerLogoPreset) {
       applyTemplate(TEMPLATES[0], { silent: true, updateUrl: false });
-    } else if (savedTpl.scope === 'custom') {
+    } else if (savedTpl.scope === 'custom' || savedTpl.scope === 'vault') {
       applyTemplate(savedTpl, { silent: true, updateUrl: false });
     }
   }

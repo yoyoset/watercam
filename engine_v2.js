@@ -835,8 +835,12 @@ function measureTextMetrics(ctx, eff, text, u, canvasWidth, maxWidthOverride = n
   const sampleMetrics = ctx.measureText(text || '0');
   const rawAsc = sampleMetrics.actualBoundingBoxAscent;
   const rawDesc = sampleMetrics.actualBoundingBoxDescent;
-  const ascent = (typeof rawAsc === 'number' && rawAsc > 0 ? rawAsc : fontSize * 0.78) * scaleY;
-  const descent = (typeof rawDesc === 'number' && rawDesc >= 0 ? rawDesc : fontSize * 0.16) * scaleY;
+  const hasAsc = typeof rawAsc === 'number' && !Number.isNaN(rawAsc) && rawAsc > 0;
+  const hasDesc = typeof rawDesc === 'number' && !Number.isNaN(rawDesc);
+  const ascent = (hasAsc ? rawAsc : fontSize * 0.78) * scaleY;
+  // 注意：移动端对纯数字/紧凑黑体测出的 actualBoundingBoxDescent 可能为微小负数（字形底部略高于基线），
+  // 不可用 rawDesc >= 0 过滤，否则会错误回退到 fontSize * 0.16 导致居中文字整体偏上
+  const descent = (hasDesc ? rawDesc : fontSize * 0.16) * scaleY;
 
   if (eff.multiline) {
     const unitsLimit = eff.maxVisualUnitsPerLine || 19;
@@ -852,7 +856,7 @@ function measureTextMetrics(ctx, eff, text, u, canvasWidth, maxWidthOverride = n
       maxLineW = Math.max(maxLineW, measureTrackedText(ctx, ln, tracking, scaleX));
     }
     const lineStep = (eff.lineStep || eff.fontSize * 1.3) * u;
-    const slotH = lines.length > 0 ? ascent + (lines.length - 1) * lineStep + descent : 0;
+    const slotH = lines.length > 0 ? Math.max(1, ascent + (lines.length - 1) * lineStep + descent) : 0;
     ctx.restore();
     return { slotW: maxLineW, slotH, ascent, descent, baselineOffset: ascent, lines };
   }
@@ -879,7 +883,7 @@ function measureTextMetrics(ctx, eff, text, u, canvasWidth, maxWidthOverride = n
     slotW = (eff.sizing.fixedWidth || 0) * u;
   }
 
-  let slotH = ascent + descent;
+  let slotH = Math.max(1, ascent + descent);
   if (eff.sizing?.heightMode === 'fixed') {
     slotH = (eff.sizing.fixedHeight || 0) * u;
   }
@@ -1497,7 +1501,7 @@ function paintNode(ctx, nc, u, hitList, parentAlpha = 1, parentBrightness = 1) {
 
     // 渐变 fill 需要对当前文字垂直范围做局部对齐（如时间胶囊蓝黑渐变）
     if (eff.fill && eff.fill.type === 'linearGradient') {
-      ctx.fillStyle = buildFillStyle(ctx, eff.fill, drawX, baselineY - nc.ascent, contentW, nc.ascent + nc.descent);
+      ctx.fillStyle = buildFillStyle(ctx, eff.fill, drawX, baselineY - nc.ascent, contentW, Math.max(1, nc.ascent + nc.descent));
     }
 
     // 双遍描边：先整行 strokeText，再整行 fillText
