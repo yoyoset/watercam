@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#0f172a" />
-  <title>模板精校工作台 · 印记相机 WaterCam</title>
+  <title>模板精校工作台 V2 · 印记相机 WaterCam</title>
   <link rel="icon" type="image/svg+xml" href="./icon.svg" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/misans@4.0.0/lib/Normal/MiSans-Regular.min.css" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/misans@4.0.0/lib/Normal/MiSans-Medium.min.css" />
@@ -26,18 +26,20 @@
     <div class="brand">
       <img src="./icon.svg" alt="WaterCam" />
       <div>
-        <div class="brand-title">模板精校工作台</div>
-        <div class="brand-sub">原版样张垫底 · 像素级字距/大小/位置校准 · 点击保存才入库</div>
+        <div class="brand-title">模板精校工作台 V2</div>
+        <div class="brand-sub">树形场景结构 · 点击画布拾取元素 · 布局占位与视觉微调解耦</div>
       </div>
     </div>
     <div class="topbar-actions">
       <a href="./index.html" class="btn btn-sm btn-ghost">返回相机主页</a>
-      <button type="button" class="btn btn-sm" id="importTplBtn">导入模板(.json)</button>
+      <button type="button" class="btn btn-sm" id="undoBtn" title="撤销 (Ctrl+Z)" disabled>撤销</button>
+      <button type="button" class="btn btn-sm" id="redoBtn" title="重做 (Ctrl+Shift+Z)" disabled>重做</button>
+      <button type="button" class="btn btn-sm" id="importTplBtn">导入(.json)</button>
       <input type="file" id="importTplInput" class="hidden-input" accept=".json,application/json" />
-      <button type="button" class="btn btn-sm" id="resetCalBtn">重置参数</button>
-      <button type="button" class="btn btn-sm" id="exportCodeBtn">导出模板文件</button>
+      <button type="button" class="btn btn-sm" id="resetCalBtn">重置</button>
+      <button type="button" class="btn btn-sm" id="exportCodeBtn">导出文件</button>
       <button type="button" class="btn btn-sm btn-accent" id="openSaveModalBtn">保存到本地</button>
-      <button type="button" class="btn btn-sm btn-primary" id="openReplaceServerBtn">替换到服务器</button>
+      <button type="button" class="btn btn-sm btn-primary" id="openReplaceServerBtn">替换服务器</button>
     </div>
   </header>
 
@@ -59,7 +61,7 @@
         </div>
 
         <div class="cal-alpha-ctrl">
-          <span>渲染透明度</span>
+          <span>透明度</span>
           <input type="range" id="overlayAlphaRange" min="0.1" max="1" step="0.05" value="0.75" />
           <span id="overlayAlphaLabel">75%</span>
         </div>
@@ -71,11 +73,12 @@
         <canvas id="calCanvas"></canvas>
         <div class="cal-empty-hint" id="calEmptyHint">
           <strong>请先上传客人提供的原版模板样张</strong>
-          <span>原版样张会垫在最底层作为 1:1 参照，上方实时叠加渲染层方便精校字间距、大小与位置</span>
+          <span>原版样张会垫在最底层作为 1:1 参照；点击画布水印元素可直接选中精校（按住 Alt 穿透选父容器）</span>
         </div>
         <div class="cal-hud">
           <span id="zoomLabel">100%</span>
           <span id="imgSizeLabel">--</span>
+          <span id="selectedHudLabel">未选中元素</span>
           <span id="dirtyBadge" class="cal-dirty-badge" hidden>未保存修改</span>
         </div>
       </div>
@@ -89,125 +92,80 @@
           <button type="button" class="btn btn-sm" id="zoomInBtn">+</button>
         </div>
         <div class="btn-group">
-          <button type="button" class="btn btn-sm" id="focusBottomLeftBtn">放大看左下水印</button>
-          <button type="button" class="btn btn-sm" id="focusBottomRightBtn">放大看右下角标</button>
+          <button type="button" class="btn btn-sm" id="focusBottomLeftBtn">左下水印</button>
+          <button type="button" class="btn btn-sm" id="focusBottomRightBtn">右下角标</button>
         </div>
         <label class="cal-grid-toggle">
           <input type="checkbox" id="showGridToggle" />
-          <span>对齐参考线</span>
+          <span>参考网格</span>
         </label>
+        <span style="font-size:11px;color:#64748b;">拖拽元素微调 · 方向键0.5px · 空白处平移</span>
       </div>
     </section>
 
-    <!-- 右侧：4 步精校流程与参数面板 -->
+    <!-- 右侧：上下两段式 V2 精校台（元素结构树 + 单元素 Inspector） -->
     <section class="cal-controls-panel">
-      <!-- 第 1 & 2 步：定底图标准 & 上传 Logo -->
-      <div class="card" style="padding: 12px 14px; display: flex; flex-direction: column; gap: 8px;">
-        <div class="card-header" style="margin-bottom: 2px;">
-          <span class="card-title">① 定标准底图 · ② 选模板与传 Logo</span>
-        </div>
+      <!-- 顶部基准模板 & 样张文案测试 -->
+      <div class="card cal-top-card">
         <div class="inline-row">
-          <button type="button" class="btn btn-sm btn-primary" id="sidePickRefBtn">① 上传原版模板图</button>
+          <span class="cal-label-sm">基准模板</span>
           <select id="baseTemplateSelect" style="flex: 1;"></select>
+          <button type="button" class="btn btn-sm btn-primary" id="sidePickRefBtn">上传样张</button>
         </div>
         <div class="inline-row">
-          <span style="font-size: 12px; color: #94a3b8; white-space: nowrap;">日期数字字体</span>
-          <select id="calDateFontSelect" style="flex: 1;">
-            <option value="inter">Inter / SF风（纯弯钩6 · 推荐）</option>
-            <option value="noto">Noto Sans（思源弯钩6）</option>
-            <option value="roboto">Roboto（斜直6）</option>
-            <option value="misans">MiSans（几何圆润体）</option>
-            <option value="system">系统默认黑体（微软雅黑/苹方）</option>
-          </select>
-        </div>
-        <div class="inline-row">
-          <span style="font-size: 12px; color: #94a3b8; white-space: nowrap;">日期分隔点</span>
-          <select id="calDateDotStyleSelect" style="flex: 1;">
-            <option value="square">方点（默认 · 2026▪12▪04）</option>
-            <option value="round">圆点（字体默认）</option>
-          </select>
-        </div>
-        <div class="inline-row">
-          <label class="cal-check"><input type="checkbox" id="calShowLogoToggle" /> <span>顶部 Logo</span></label>
-          <button type="button" class="btn btn-sm btn-primary" id="calPickLogoBtn">上传 Logo</button>
-          <button type="button" class="btn btn-sm btn-ghost" id="calClearLogoBtn">清除</button>
+          <label class="cal-check"><input type="checkbox" id="calShowLogoToggle" /> <span>顶部Logo</span></label>
+          <button type="button" class="btn btn-sm" id="calPickLogoBtn">传Logo</button>
+          <button type="button" class="btn btn-sm btn-ghost" id="calClearLogoBtn">清</button>
           <input type="file" id="calLogoInput" class="hidden-input" accept="image/*" />
-        </div>
-        <div class="inline-row">
-          <label class="cal-check"><input type="checkbox" id="calShowCornerToggle" checked /> <span>右下角角标</span></label>
-          <button type="button" class="btn btn-sm btn-primary" id="calPickCornerLogoBtn">上传角标 Logo</button>
-          <button type="button" class="btn btn-sm btn-ghost" id="calClearCornerLogoBtn">用文字</button>
+          <label class="cal-check" style="margin-left:auto;"><input type="checkbox" id="calShowCornerToggle" checked /> <span>角标</span></label>
+          <button type="button" class="btn btn-sm" id="calPickCornerLogoBtn">传角标</button>
+          <button type="button" class="btn btn-sm btn-ghost" id="calClearCornerLogoBtn">字</button>
           <input type="file" id="calCornerLogoInput" class="hidden-input" accept="image/*" />
         </div>
         <div class="inline-row">
-          <label class="cal-check"><input type="checkbox" id="calShowVerifyToggle" checked /> <span>底部验证条</span></label>
-          <label class="cal-check"><input type="checkbox" id="calShowPatternToggle" checked /> <span>胶囊防伪底纹</span></label>
+          <label class="cal-check"><input type="checkbox" id="calShowVerifyToggle" checked /> <span>验证条</span></label>
+          <label class="cal-check"><input type="checkbox" id="calShowPatternToggle" checked /> <span>防伪底纹</span></label>
+          <span class="cal-label-sm" style="margin-left:auto;">全局缩放</span>
+          <input type="number" id="calGlobalScaleInput" step="0.02" min="0.5" max="1.6" style="width:68px;" />
         </div>
       </div>
 
-      <!-- 样张文案（默认折叠，按需展开对齐文字） -->
+      <!-- 样张测试文案（默认折叠） -->
       <details class="card cal-group">
         <summary class="cal-group-summary">
-          <span>样张文案内容（时间 / 地点 / 角标文字）</span>
+          <span>测试文案与运行态预览值</span>
           <span class="cal-group-tip">展开/收起</span>
         </summary>
         <div class="cal-group-body">
-
           <div class="form-grid">
-            <div class="field">
-              <label for="calTagInput">标签词</label>
-              <input type="text" id="calTagInput" />
-            </div>
-            <div class="field">
-              <label for="calTimeInput">时间</label>
-              <input type="text" id="calTimeInput" placeholder="14:03" />
-            </div>
+            <div class="field"><label for="calTagInput">标签词</label><input type="text" id="calTagInput" /></div>
+            <div class="field"><label for="calTimeInput">时间</label><input type="text" id="calTimeInput" placeholder="14:03" /></div>
           </div>
-
           <div class="form-grid">
-            <div class="field">
-              <label for="calDateInput">日期</label>
-              <input type="date" id="calDateInput" />
-            </div>
-            <div class="field">
-              <label for="calWeekdayInput">星期</label>
-              <input type="text" id="calWeekdayInput" />
-            </div>
+            <div class="field"><label for="calDateInput">日期</label><input type="date" id="calDateInput" /></div>
+            <div class="field"><label for="calWeekdayInput">星期</label><input type="text" id="calWeekdayInput" /></div>
           </div>
-
           <div class="field">
             <label for="calLocationInput" style="display:flex;justify-content:space-between;align-items:center;">
-              <span>地点（最多2行，2个英文算1字）</span>
-              <button type="button" class="btn btn-sm btn-ghost" id="calTwoLineDemoBtn" style="padding:2px 6px;font-size:11px;">填入双行示例</button>
+              <span>地点</span>
+              <button type="button" class="btn btn-sm btn-ghost" id="calTwoLineDemoBtn" style="padding:2px 6px;font-size:11px;">双行示例</button>
             </label>
-            <textarea id="calLocationInput" rows="2" placeholder="输入地址，回车或超19字自动换行"></textarea>
+            <textarea id="calLocationInput" rows="2"></textarea>
           </div>
-
-          <div class="field">
-            <label for="calVerifyInput">底部验证条</label>
-            <input type="text" id="calVerifyInput" />
-          </div>
-
           <div class="form-grid">
-            <div class="field">
-              <label for="calCornerTitleInput">角标第1层文字</label>
-              <input type="text" id="calCornerTitleInput" />
-            </div>
-            <div class="field">
-              <label for="calCornerSubInput">角标第2层左侧</label>
-              <input type="text" id="calCornerSubInput" />
-            </div>
+            <div class="field"><label for="calRemarkInput">备注</label><input type="text" id="calRemarkInput" /></div>
+            <div class="field"><label for="calVerifyInput">验证条文字</label><input type="text" id="calVerifyInput" /></div>
           </div>
-
           <div class="form-grid">
+            <div class="field"><label for="calCornerTitleInput">角标主标题</label><input type="text" id="calCornerTitleInput" /></div>
+            <div class="field"><label for="calCornerSubInput">角标副标题</label><input type="text" id="calCornerSubInput" /></div>
+          </div>
+          <div class="form-grid">
+            <div class="field"><label for="calCornerBadgeInput">角标徽章</label><input type="text" id="calCornerBadgeInput" /></div>
             <div class="field">
-              <label for="calCornerBadgeInput">角标第2层徽章</label>
-              <input type="text" id="calCornerBadgeInput" />
-            </div>
-            <div class="field">
-              <label for="calCodeFullInput">角标编号（前缀+编码）</label>
+              <label for="calCodeInput">编号（前缀+码）</label>
               <div class="inline-row">
-                <input type="text" id="calCodePrefixInput" style="width: 72px;" placeholder="防伪" />
+                <input type="text" id="calCodePrefixInput" style="width:60px;" />
                 <input type="text" id="calCodeInput" />
               </div>
             </div>
@@ -215,16 +173,41 @@
         </div>
       </details>
 
-      <!-- 动态生成的精校参数分组容器 -->
-      <div id="calParamsContainer"></div>
+      <!-- 上半区：元素结构树（限高 ~220px 可滚动） -->
+      <div class="card cal-tree-card">
+        <div class="cal-tree-header">
+          <span class="card-title">元素结构树</span>
+          <div class="inline-row" style="gap:4px;">
+            <select id="addNodeTypeSelect" class="cal-add-select">
+              <option value="text">+ 文字</option>
+              <option value="box">+ 底框</option>
+              <option value="group">+ 容器</option>
+              <option value="line">+ 线条</option>
+              <option value="image">+ 图片</option>
+            </select>
+            <button type="button" class="btn btn-sm btn-primary" id="addNodeBtn">新增</button>
+          </div>
+        </div>
+        <div class="cal-tree-toolbar" id="treeSelectionBar">
+          <button type="button" class="btn btn-sm" id="treeIndentBtn" title="移入上一容器" disabled>↳ 移入</button>
+          <button type="button" class="btn btn-sm" id="treeOutdentBtn" title="移出到父级" disabled>↰ 移出</button>
+          <button type="button" class="btn btn-sm" id="treeMoveUpBtn" title="上移" disabled>↑</button>
+          <button type="button" class="btn btn-sm" id="treeMoveDownBtn" title="下移" disabled>↓</button>
+          <button type="button" class="btn btn-sm" id="treeDupBtn" title="复制节点" disabled>⧉ 复制</button>
+        </div>
+        <div class="cal-tree-list" id="nodeTreeList"></div>
+      </div>
+
+      <!-- 下半区：当前选中元素 Inspector -->
+      <div id="inspectorContainer" class="cal-inspector"></div>
     </section>
   </main>
 
   <!-- 弹窗 1：保存为模板 -->
   <div class="modal-backdrop" id="saveTemplateModal" hidden>
     <div class="modal">
-      <h3>保存精校模板</h3>
-      <p>精校参数与自定义 Logo 将保存到本地模板库，保存后即可在相机主页直接选用出图。</p>
+      <h3>保存精校模板 (V2)</h3>
+      <p>模板结构树与内置资源将保存到本地模板库，保存后即可在相机主页直接选用出图。</p>
       <form id="saveTemplateForm">
         <div class="field">
           <label for="saveTplName">模板名称</label>
@@ -251,8 +234,8 @@
   <!-- 弹窗 2：导出模板文件 / 配置 -->
   <div class="modal-backdrop" id="exportCodeModal" hidden>
     <div class="modal">
-      <h3>导出模板文件 (.json)</h3>
-      <p>可下载为独立模板文件发给客人（主页点「导入模板」即可直接使用），或复制配置 JSON。</p>
+      <h3>导出模板文件 (.json / .enc)</h3>
+      <p>导出标准 Schema V2 模板文件，支持发给他人导入或加密部署到 vault/ 目录。</p>
       <div class="field">
         <label for="exportTplName">导出模板名称</label>
         <input type="text" id="exportTplName" placeholder="例如：标准打卡-精校模板" />
@@ -273,7 +256,7 @@
     </div>
   </div>
 
-  <!-- 弹窗 3：替换到服务器（生成/推送 vault/*.enc） -->
+  <!-- 弹窗 3：替换到服务器 -->
   <div class="modal-backdrop" id="replaceServerModal" hidden>
     <div class="modal">
       <h3>替换到服务器（专属加密模板）</h3>
@@ -282,6 +265,10 @@
         <div class="field">
           <label for="serverTplName">模板显示名称</label>
           <input type="text" id="serverTplName" required placeholder="输入模板显示名称" />
+        </div>
+        <div class="field">
+          <label for="serverTplId">目标模板 ID</label>
+          <input type="text" id="serverTplId" required placeholder="例如：classic_checkin 或自定义 ID" />
         </div>
         <div class="field">
           <label for="serverVaultPass">专属口令（决定替换哪一个线上模板）</label>
@@ -296,7 +283,6 @@
   </div>
 
   <div class="toast" id="toast"></div>
-
   <script type="module" src="./calibrate.js"></script>
 </body>
 </html>

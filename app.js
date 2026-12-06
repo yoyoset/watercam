@@ -11,6 +11,8 @@ import {
   generateRandomCode,
   getVisualCharUnits,
   sliceByVisualUnits,
+  preloadTemplateAssets,
+  extractTemplateMeta,
 } from './templates.js';
 import { injectExifDateTime } from './exif.js';
 import { unlockVaultTemplateByPassphrase, lockVaultTemplate, clearAllVaultTemplates } from './vault.js';
@@ -252,7 +254,11 @@ function drawComposition(canvas) {
   ctx.drawImage(img, dx, dy, drawW, drawH);
 
   const tpl = getTemplateById(state.templateId);
-  tpl.render(ctx, w, h, state);
+  tpl.render(ctx, w, h, state, {
+    onAssetLoaded: () => {
+      if (state.photoImage) renderPreview();
+    },
+  });
   return true;
 }
 
@@ -325,6 +331,7 @@ function applyTemplate(tpl, { silent = false, updateUrl = true } = {}) {
   renderTemplatesUI();
   updateFieldVisibility();
   syncLocationLimit({ notify: !silent });
+  preloadTemplateAssets(tpl).then(() => renderPreview());
   renderPreview();
   if (!silent) showToast(`已切换至「${tpl.name}」模板`);
 }
@@ -484,11 +491,37 @@ function syncLocationLimit({ notify = false } = {}) {
 }
 
 function updateFieldVisibility() {
-  $('remarkField').style.display = state.templateId === 'minimal_work' ? 'flex' : 'none';
+  const tpl = getTemplateById(state.templateId);
+  const meta = tpl?.meta || extractTemplateMeta(tpl);
+  const fields = meta?.fields || [];
+  $('remarkField').style.display = fields.includes('remark') ? 'flex' : 'none';
   $('logoScaleWrap').style.display = state.logoImage && state.showLogo ? 'flex' : 'none';
   $('cornerLogoScaleWrap').style.display = state.cornerLogoImage ? 'flex' : 'none';
   $('cornerTitleInput').disabled = Boolean(state.cornerLogoImage);
   $('cornerTitleInput').placeholder = state.cornerLogoImage ? '已由角标 Logo 替代' : '';
+
+  const customWrap = $('customExposeToggles');
+  if (customWrap) {
+    customWrap.innerHTML = '';
+    const builtInKeys = new Set(['showLogo', 'showVerify', 'showCorner', 'showPattern']);
+    const customToggles = (meta?.toggles || []).filter((t) => !t.stateKey || !builtInKeys.has(t.stateKey));
+    if (!state.customToggles) state.customToggles = {};
+    for (const t of customToggles) {
+      const row = document.createElement('div');
+      row.className = 'toggle-row';
+      const lbl = document.createElement('span');
+      lbl.textContent = t.label;
+      const chk = document.createElement('input');
+      chk.type = 'checkbox';
+      chk.checked = state.customToggles[t.nodeId] !== undefined ? Boolean(state.customToggles[t.nodeId]) : true;
+      chk.addEventListener('change', (e) => {
+        state.customToggles[t.nodeId] = e.target.checked;
+        renderPreview();
+      });
+      row.append(lbl, chk);
+      customWrap.appendChild(row);
+    }
+  }
 }
 
 /** 将 state 同步到表单控件 */
@@ -704,7 +737,9 @@ function bindEvents() {
     try {
       const text = await file.text();
       const parsed = JSON.parse(text);
-      if (!parsed || typeof parsed !== 'object' || !parsed.calibration) {
+      const isV2 = parsed && typeof parsed === 'object' && parsed.schemaVersion === 2 && Array.isArray(parsed.roots);
+      const isV1 = parsed && typeof parsed === 'object' && parsed.calibration;
+      if (!isV2 && !isV1) {
         throw new Error('无效的模板配置文件');
       }
       const id = parsed.id || `custom_${Date.now()}`;

@@ -145,8 +145,6 @@ function normalizeVaultTemplate(item, remembered) {
     scope: 'vault',
     badge: item.badge || '专属',
     remembered: Boolean(remembered),
-    maxLocationChars: item.maxLocationChars !== undefined ? item.maxLocationChars : 19,
-    fields: item.fields || ['tagText', 'time', 'date', 'weekday', 'location', 'verifyText', 'corner'],
     assets: item.assets || { logoPresets: [], cornerLogoPresets: [] },
   };
 }
