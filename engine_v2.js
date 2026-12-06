@@ -219,10 +219,25 @@ function mergeDeep(target, source) {
 
 const _assetCache = new Map();
 const _pendingLoads = new Map();
+const MAX_ASSET_CACHE_SIZE = 64;
+
+function setAssetCacheEntry(key, img) {
+  if (_assetCache.has(key)) _assetCache.delete(key);
+  _assetCache.set(key, img);
+  while (_assetCache.size > MAX_ASSET_CACHE_SIZE) {
+    const oldestKey = _assetCache.keys().next().value;
+    _assetCache.delete(oldestKey);
+  }
+}
 
 function buildAssetCacheKey(assetId, dataUrl) {
   const s = String(dataUrl || '');
-  return `${assetId || 'anon'}:${s.length}:${s.slice(0, 48)}`;
+  const len = s.length;
+  const midStart = Math.max(0, Math.floor(len / 2) - 16);
+  const head = s.slice(0, 32);
+  const mid = s.slice(midStart, midStart + 32);
+  const tail = s.slice(-32);
+  return `${assetId || 'anon'}:${len}:${head}:${mid}:${tail}`;
 }
 
 function loadImageFromDataUrl(dataUrl) {
@@ -255,7 +270,7 @@ export async function preloadTemplateAssets(templateV2) {
       if (_pendingLoads.has(key)) return _pendingLoads.get(key);
       const p = loadImageFromDataUrl(dataUrl)
         .then((img) => {
-          _assetCache.set(key, img);
+          setAssetCacheEntry(key, img);
           _pendingLoads.delete(key);
           return img;
         })
@@ -277,7 +292,7 @@ export function getCachedAssetImage(assetId, dataUrl, onLoaded) {
   if (!_pendingLoads.has(key) && typeof Image !== 'undefined') {
     const p = loadImageFromDataUrl(dataUrl)
       .then((img) => {
-        _assetCache.set(key, img);
+        setAssetCacheEntry(key, img);
         _pendingLoads.delete(key);
         if (typeof onLoaded === 'function') onLoaded(img);
         return img;
@@ -384,7 +399,7 @@ function measureTrackedText(ctx, text, tracking = 0, scaleX = 1) {
   return total * scaleX;
 }
 
-function drawTrackedText(ctx, text, x, y, { tracking = 0, scaleX = 1, scaleY = 1, align = 'left', stroke = false } = {}) {
+function drawTrackedText(ctx, text, x, y, { tracking = 0, scaleX = 1, scaleY = 1, align = 'left', stroke = false, fill = null, ascent = 0, descent = 0 } = {}) {
   if (!text) return 0;
   const chars = [...text];
   const totalUnscaled = tracking
@@ -399,6 +414,13 @@ function drawTrackedText(ctx, text, x, y, { tracking = 0, scaleX = 1, scaleY = 1
   let startX = 0;
   if (align === 'right') startX = -totalUnscaled;
   else if (align === 'center') startX = -totalUnscaled / 2;
+
+  if (!stroke && fill && fill.type === 'linearGradient') {
+    const sy = Math.abs(scaleY) > 1e-6 ? scaleY : 1;
+    const localAsc = ascent / sy;
+    const localDesc = descent / sy;
+    ctx.fillStyle = buildFillStyle(ctx, fill, startX, -localAsc, Math.max(1, totalUnscaled), Math.max(1, localAsc + localDesc));
+  }
 
   if (!tracking) {
     if (stroke) ctx.strokeText(text, startX, 0);
@@ -427,7 +449,7 @@ function measureMonospaceCode(ctx, code, fontSize, tracking = 0, scaleX = 1, rat
   return totalUnscaled * scaleX;
 }
 
-function drawMonospaceCode(ctx, code, x, y, fontSize, { tracking = 0, scaleX = 1, scaleY = 1, align = 'left', ratio = 0.62, stroke = false } = {}) {
+function drawMonospaceCode(ctx, code, x, y, fontSize, { tracking = 0, scaleX = 1, scaleY = 1, align = 'left', ratio = 0.62, stroke = false, fill = null, ascent = 0, descent = 0 } = {}) {
   if (!code) return 0;
   const chars = [...code];
   const cellW = getMonospaceCellWidth(ctx, fontSize, ratio);
@@ -441,6 +463,13 @@ function drawMonospaceCode(ctx, code, x, y, fontSize, { tracking = 0, scaleX = 1
   let startX = 0;
   if (align === 'right') startX = -totalUnscaled;
   else if (align === 'center') startX = -totalUnscaled / 2;
+
+  if (!stroke && fill && fill.type === 'linearGradient') {
+    const sy = Math.abs(scaleY) > 1e-6 ? scaleY : 1;
+    const localAsc = ascent / sy;
+    const localDesc = descent / sy;
+    ctx.fillStyle = buildFillStyle(ctx, fill, startX, -localAsc, Math.max(1, totalUnscaled), Math.max(1, localAsc + localDesc));
+  }
 
   let dx = startX;
   for (let i = 0; i < chars.length; i++) {
@@ -471,10 +500,10 @@ function measureDotDate(ctx, dateStr, fontSize, { tracking = 0, scaleX = 1, dotS
   return w;
 }
 
-function drawDotDate(ctx, dateStr, x, y, fontSize, { tracking = 0, scaleX = 1, scaleY = 1, dotStyle = 'square', dotSizeRatio = 0.135 } = {}) {
+function drawDotDate(ctx, dateStr, x, y, fontSize, { tracking = 0, scaleX = 1, scaleY = 1, dotStyle = 'square', dotSizeRatio = 0.135, fill = null, ascent = 0, descent = 0 } = {}) {
   if (!dateStr) return 0;
   if (dotStyle !== 'square' || !dateStr.includes('.')) {
-    return drawTrackedText(ctx, dateStr, x, y, { tracking, scaleX, scaleY });
+    return drawTrackedText(ctx, dateStr, x, y, { tracking, scaleX, scaleY, fill, ascent, descent });
   }
   const parts = dateStr.split('.');
   const dotSize = Math.max(2, fontSize * dotSizeRatio);
@@ -482,7 +511,7 @@ function drawDotDate(ctx, dateStr, x, y, fontSize, { tracking = 0, scaleX = 1, s
   let curX = x;
   for (let i = 0; i < parts.length; i++) {
     if (parts[i]) {
-      curX += drawTrackedText(ctx, parts[i], curX, y, { tracking, scaleX, scaleY });
+      curX += drawTrackedText(ctx, parts[i], curX, y, { tracking, scaleX, scaleY, fill, ascent, descent });
     }
     if (i < parts.length - 1) {
       const gapBefore = tracking * scaleX;
@@ -497,14 +526,20 @@ function drawDotDate(ctx, dateStr, x, y, fontSize, { tracking = 0, scaleX = 1, s
 }
 
 function wrapText(ctx, text, maxWidth, tracking = 0, scaleX = 1, maxLines = 0) {
-  if (!text) return [];
+  if (!text) return { lines: [], truncated: false };
   const lines = [];
   let current = '';
-  for (const ch of text) {
+  let truncated = false;
+  const chars = Array.from(text);
+  for (let i = 0; i < chars.length; i++) {
+    const ch = chars[i];
     if (ch === '\n') {
       lines.push(current);
       current = '';
-      if (maxLines > 0 && lines.length >= maxLines) break;
+      if (maxLines > 0 && lines.length >= maxLines) {
+        if (i < chars.length - 1) truncated = true;
+        break;
+      }
       continue;
     }
     const next = current + ch;
@@ -512,6 +547,7 @@ function wrapText(ctx, text, maxWidth, tracking = 0, scaleX = 1, maxLines = 0) {
       lines.push(current);
       current = ch;
       if (maxLines > 0 && lines.length >= maxLines) {
+        truncated = true;
         current = '';
         break;
       }
@@ -519,16 +555,20 @@ function wrapText(ctx, text, maxWidth, tracking = 0, scaleX = 1, maxLines = 0) {
       current = next;
     }
   }
-  if (current && (maxLines <= 0 || lines.length < maxLines)) {
-    lines.push(current);
+  if (current) {
+    if (maxLines <= 0 || lines.length < maxLines) {
+      lines.push(current);
+    } else {
+      truncated = true;
+    }
   }
-  return lines;
+  return { lines, truncated };
 }
 
 /** 6 层钞票级椭圆扭索防伪底纹（1:1 保真迁移） */
 function drawGuillochePattern(ctx, x, y, w, h, u, patternCfg) {
   const intensity = patternCfg?.intensity ?? 0.72;
-  if (intensity <= 0) return;
+  if (intensity <= 0 || !Number.isFinite(u) || u <= 1e-4 || w <= 0 || h <= 0) return;
 
   const density = Math.max(2, patternCfg?.density ?? 5.4);
   const baseLineW = patternCfg?.lineWidth ?? 0.9;
@@ -592,9 +632,11 @@ function drawGuillochePattern(ctx, x, y, w, h, u, patternCfg) {
   fullBlue.addColorStop(1, `rgba(68, 138, 230, ${0.78 * intensity})`);
   ctx.strokeStyle = fullBlue;
 
-  const spacing = density * u;
+  const rawSpacing = density * u;
+  const maxSpan = w + 24 * u;
+  const spacing = Math.max(rawSpacing, maxSpan / 400, 1);
   const startX = x - 8 * u;
-  for (let gx = startX; gx <= x + w + 16 * u; gx += spacing) {
+  for (let gx = startX, iter = 0; gx <= x + w + 16 * u && iter < 420; gx += spacing, iter++) {
     ctx.beginPath();
     ctx.moveTo(gx - 3 * u, y - 4 * u);
     ctx.quadraticCurveTo(gx + 8 * u, y + h * 0.5, gx - 2 * u, y + h + 4 * u);
@@ -823,11 +865,11 @@ function getFontString(eff, fontSizePx) {
   return `${weight} ${fontSizePx}px ${family}`;
 }
 
-function measureTextMetrics(ctx, eff, text, u, canvasWidth, maxWidthOverride = null) {
-  const fontSize = (eff.fontSize || 32) * u;
+function measureTextMetrics(ctx, eff, text, u, canvasWidth, maxWidthOverride = null, leftInsetPx = 0, warnings = null) {
+  const fontSize = Math.max(1, (eff.fontSize ?? 32) * u);
   const tracking = (eff.tracking || 0) * u;
-  const scaleX = eff.scaleX ?? 1;
-  const scaleY = eff.scaleY ?? 1;
+  const scaleX = Math.max(0.05, eff.scaleX ?? 1);
+  const scaleY = Math.max(0.05, eff.scaleY ?? 1);
 
   ctx.save();
   ctx.font = getFontString(eff, fontSize);
@@ -843,19 +885,23 @@ function measureTextMetrics(ctx, eff, text, u, canvasWidth, maxWidthOverride = n
   const descent = (hasDesc ? rawDesc : fontSize * 0.16) * scaleY;
 
   if (eff.multiline) {
-    const unitsLimit = eff.maxVisualUnitsPerLine || 19;
+    const unitsLimit = Math.max(1, eff.maxVisualUnitsPerLine || 19);
     const idealMaxW =
       (unitsLimit + 0.2) * fontSize * scaleX + Math.max(0, unitsLimit - 1) * Math.max(0, tracking);
-    const rightMarginPx = (eff.canvasRightMargin ?? 60) * u;
-    const canvasCapW = Math.max(fontSize, canvasWidth - rightMarginPx);
+    const rightMarginPx = Math.max(0, (eff.canvasRightMargin ?? 60) * u);
+    const canvasCapW = Math.max(fontSize, canvasWidth - leftInsetPx - rightMarginPx);
     const wrapLimitW = maxWidthOverride !== null ? Math.min(maxWidthOverride, idealMaxW) : Math.min(idealMaxW, canvasCapW);
 
-    const lines = wrapText(ctx, text, wrapLimitW, tracking, scaleX, eff.maxLines || 0);
+    const wrapped = wrapText(ctx, text, wrapLimitW, tracking, scaleX, Math.max(0, eff.maxLines || 0));
+    const lines = wrapped.lines;
+    if (wrapped.truncated && Array.isArray(warnings)) {
+      warnings.push(`多行文本「${eff.name || eff.id}」超出最大行数 (${eff.maxLines})，末尾内容已截断`);
+    }
     let maxLineW = 0;
     for (const ln of lines) {
       maxLineW = Math.max(maxLineW, measureTrackedText(ctx, ln, tracking, scaleX));
     }
-    const lineStep = (eff.lineStep || eff.fontSize * 1.3) * u;
+    const lineStep = Math.max(fontSize * 0.5, (eff.lineStep || (eff.fontSize ?? 32) * 1.3) * u);
     const slotH = lines.length > 0 ? Math.max(1, ascent + (lines.length - 1) * lineStep + descent) : 0;
     ctx.restore();
     return { slotW: maxLineW, slotH, ascent, descent, baselineOffset: ascent, lines };
@@ -880,12 +926,12 @@ function measureTextMetrics(ctx, eff, text, u, canvasWidth, maxWidthOverride = n
     const refW = measureTrackedText(ctx, eff.refSampleText, tracking, scaleX);
     slotW = Math.max(textW, refW);
   } else if (eff.sizing?.widthMode === 'fixed') {
-    slotW = (eff.sizing.fixedWidth || 0) * u;
+    slotW = Math.max(0, (eff.sizing.fixedWidth ?? 0) * u);
   }
 
   let slotH = Math.max(1, ascent + descent);
   if (eff.sizing?.heightMode === 'fixed') {
-    slotH = (eff.sizing.fixedHeight || 0) * u;
+    slotH = Math.max(0, (eff.sizing.fixedHeight ?? 0) * u);
   }
 
   ctx.restore();
@@ -965,22 +1011,34 @@ function recomputeContainerSize(nc, u) {
   let slotH = contentH + padT + padB;
 
   if (eff.sizing?.widthMode === 'fixed') {
-    slotW = (eff.sizing.fixedWidth || 0) * u;
+    slotW = Math.max(0, (eff.sizing.fixedWidth ?? 0) * u);
   }
   if (eff.sizing?.heightMode === 'fixed') {
-    slotH = (eff.sizing.fixedHeight || 0) * u;
+    slotH = Math.max(0, (eff.sizing.fixedHeight ?? 0) * u);
   }
 
-  nc.slotW = slotW;
-  nc.slotH = slotH;
+  nc.slotW = Math.max(0, slotW);
+  nc.slotH = Math.max(0, slotH);
 }
 
 /** Pass 1A: 自底向上内在尺寸测量 */
-function measureIntrinsic(nc, ctx, u, canvasWidth) {
+function measureIntrinsic(nc, ctx, u, canvasWidth, leftInsetPx = 0, warnings = null) {
   const eff = nc.eff;
+  const selfLeft = (eff.margin?.left || 0) * u;
+  const selfPadL = eff.type === 'box' ? (eff.padding?.left || 0) * u : 0;
+  const childBaseInset = leftInsetPx + selfLeft + selfPadL;
+
   if (eff.type === 'group' || eff.type === 'box') {
+    const isRow = eff.direction === 'row';
+    const gapPx = (eff.gap || 0) * u;
+    let runningRowX = 0;
     for (const ch of nc.children) {
-      measureIntrinsic(ch, ctx, u, canvasWidth);
+      const chInset = isRow ? childBaseInset + runningRowX : childBaseInset;
+      measureIntrinsic(ch, ctx, u, canvasWidth, chInset, warnings);
+      if (isRow && !ch.collapsed) {
+        const cm = ch.eff.margin || {};
+        runningRowX += ((cm.left || 0) + (cm.right || 0)) * u + ch.slotW + gapPx;
+      }
     }
     recomputeContainerSize(nc, u);
     return;
@@ -993,7 +1051,7 @@ function measureIntrinsic(nc, ctx, u, canvasWidth) {
   }
 
   if (eff.type === 'text') {
-    const m = measureTextMetrics(ctx, eff, nc.resolvedText, u, canvasWidth);
+    const m = measureTextMetrics(ctx, eff, nc.resolvedText, u, canvasWidth, null, leftInsetPx + selfLeft, warnings);
     nc.slotW = m.slotW;
     nc.slotH = m.slotH;
     nc.ascent = m.ascent;
@@ -1004,13 +1062,13 @@ function measureIntrinsic(nc, ctx, u, canvasWidth) {
   }
 
   if (eff.type === 'line') {
-    const thick = (eff.thickness || 4) * u;
+    const thick = Math.max(0, (eff.thickness ?? 4) * u);
     if (eff.orientation === 'horizontal') {
-      nc.slotW = eff.sizing?.widthMode === 'fixed' ? (eff.sizing.fixedWidth || 0) * u : 100 * u;
+      nc.slotW = eff.sizing?.widthMode === 'fixed' ? Math.max(0, (eff.sizing.fixedWidth ?? 0) * u) : 100 * u;
       nc.slotH = thick;
     } else {
       nc.slotW = thick;
-      nc.slotH = eff.sizing?.heightMode === 'fixed' ? (eff.sizing.fixedHeight || 0) * u : 24 * u;
+      nc.slotH = eff.sizing?.heightMode === 'fixed' ? Math.max(0, (eff.sizing.fixedHeight ?? 0) * u) : 24 * u;
     }
     return;
   }
@@ -1404,9 +1462,19 @@ function paintNode(ctx, nc, u, hitList, parentAlpha = 1, parentBrightness = 1) {
       ctx.restore();
     }
 
-    // ④ 递归绘制 children
-    for (const ch of nc.children) {
-      paintNode(ctx, ch, u, hitList, nodeAlpha, nodeBrightness);
+    // ④ 递归绘制 children（若显式开启 clipChildren，如固定宽度信息卡，则按圆角裁剪防单行溢框）
+    if (eff.clipChildren) {
+      ctx.save();
+      roundRectPath(ctx, x, y, w, h, r);
+      ctx.clip();
+      for (const ch of nc.children) {
+        paintNode(ctx, ch, u, hitList, nodeAlpha, nodeBrightness);
+      }
+      ctx.restore();
+    } else {
+      for (const ch of nc.children) {
+        paintNode(ctx, ch, u, hitList, nodeAlpha, nodeBrightness);
+      }
     }
     return;
   }
@@ -1476,7 +1544,7 @@ function paintNode(ctx, nc, u, hitList, parentAlpha = 1, parentBrightness = 1) {
           drawTrackedText(ctx, ln, x, baselineY, { tracking, scaleX, scaleY, stroke: true });
           ctx.restore();
         }
-        drawTrackedText(ctx, ln, x, baselineY, { tracking, scaleX, scaleY });
+        drawTrackedText(ctx, ln, x, baselineY, { tracking, scaleX, scaleY, fill: eff.fill, ascent: nc.ascent, descent: nc.descent });
         baselineY += lineStep;
       }
       ctx.restore();
@@ -1519,7 +1587,7 @@ function paintNode(ctx, nc, u, hitList, parentAlpha = 1, parentBrightness = 1) {
     }
 
     if (eff.sizing?.widthMode === 'monospaceGrid') {
-      drawMonospaceCode(ctx, text, drawX, baselineY, fontSize, { tracking, scaleX, scaleY, ratio: eff.monoCellRatio ?? 0.62 });
+      drawMonospaceCode(ctx, text, drawX, baselineY, fontSize, { tracking, scaleX, scaleY, ratio: eff.monoCellRatio ?? 0.62, fill: eff.fill, ascent: nc.ascent, descent: nc.descent });
     } else if (eff.specialFormat === 'dotDate') {
       drawDotDate(ctx, text, drawX, baselineY, fontSize, {
         tracking,
@@ -1527,9 +1595,12 @@ function paintNode(ctx, nc, u, hitList, parentAlpha = 1, parentBrightness = 1) {
         scaleY,
         dotStyle: eff.dateDotStyle || 'square',
         dotSizeRatio: eff.dotSizeRatio ?? 0.135,
+        fill: eff.fill,
+        ascent: nc.ascent,
+        descent: nc.descent,
       });
     } else {
-      drawTrackedText(ctx, text, drawX, baselineY, { tracking, scaleX, scaleY });
+      drawTrackedText(ctx, text, drawX, baselineY, { tracking, scaleX, scaleY, fill: eff.fill, ascent: nc.ascent, descent: nc.descent });
     }
 
     ctx.restore();
@@ -1541,7 +1612,11 @@ function paintNode(ctx, nc, u, hitList, parentAlpha = 1, parentBrightness = 1) {
  * @returns {{ hitList: Array, warnings: Array, u: number }}
  */
 export function renderSceneGraph(ctx, width, height, templateV2, runtimeState = {}, options = {}) {
-  const u = (Math.min(width, height) / 1000) * (runtimeState.scale || 1) * (templateV2.globalScale || 1);
+  const safeW = Math.max(1, Number(width) || 1);
+  const safeH = Math.max(1, Number(height) || 1);
+  const rtScale = Number.isFinite(Number(runtimeState.scale)) && Number(runtimeState.scale) > 0 ? Number(runtimeState.scale) : 1;
+  const gScale = Number.isFinite(Number(templateV2?.globalScale)) && Number(templateV2.globalScale) > 0 ? Number(templateV2.globalScale) : 1;
+  const u = (Math.min(safeW, safeH) / 1000) * rtScale * gScale;
   const warnings = [];
   const hitList = [];
 
@@ -1557,16 +1632,17 @@ export function renderSceneGraph(ctx, width, height, templateV2, runtimeState = 
 
   // Pass 1A: 内在尺寸测量
   for (const r of tree.rootCtxs) {
-    measureIntrinsic(r, ctx, u, width);
+    const isLeftAnchor = !r.eff.anchor?.point || r.eff.anchor.point.includes('left');
+    measureIntrinsic(r, ctx, u, safeW, isLeftAnchor ? 0 : 0, warnings);
   }
 
   // Pass 1B: DAG 拓扑求解与 stretch/fill
-  resolveDependentSizes(tree, ctx, u, width, warnings);
+  resolveDependentSizes(tree, ctx, u, safeW, warnings);
 
   // Pass 2: 坐标分配与绘制
   for (const r of tree.rootCtxs) {
     if (r.collapsed) continue;
-    const pos = computeAnchorPosition(r, width, height, u);
+    const pos = computeAnchorPosition(r, safeW, safeH, u);
     r.slotBox = { x: pos.x, y: pos.y, w: r.slotW, h: r.slotH };
     layoutChildren(r, u);
     paintNode(ctx, r, u, hitList, 1);

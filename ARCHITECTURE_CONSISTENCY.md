@@ -1,5 +1,6 @@
 # WaterCam 系统架构与渲染一致性规范
 
+> **版本对齐**：应用 `v2.1.0` · 引擎 Schema `v2` · SW 缓存 `watercam-v61` · 文档 `v2.1.0`（与 `config.js`、`sw.js`、`CHANGELOG.md` 严格一致）
 > **文档定位**：本文档梳理 WaterCam 全链路架构（精校台 ↔ 相机主页预览 ↔ 高清导出 ↔ 移动端直接拍照 ↔ 模板持久化与 PWA 部署），并沉淀「**精校所见 = 主页预览 = 手机实拍导出**」的硬性一致性规范与排查清单。
 > **关联规格**：V2 场景树 Schema 与三阶段布局算法详见 [TEMPLATE_ENGINE_V2.md](./TEMPLATE_ENGINE_V2.md)。
 
@@ -133,14 +134,22 @@ $$u = \frac{\min(\text{canvasW}, \text{canvasH})}{1000} \times (\text{runtimeSta
 - **叠加透明度**：精校台默认 `compareMode = 'overlay'`、`overlayAlpha = 0.75`，水印层在离屏 `watermarkLayer` 绘制后再以 75% 透明度叠到底图上，仅用于对准位置。**验收真实颜色、亮度与透明度时，务必切换到「仅看渲染」或将叠加透明度拉至 `100%`**。
 - **画幅比例**：主页默认裁切为 3:4（`768×1024`）或 4:3（`1024×768`）。若精校样张为 9:16 等非 3:4 比例，需注意宽屏/窄屏下多行地址的右边界折行（`canvasCapW`）可能存在差异。
 
-### 铁律 7：PWA Service Worker 与线上部署一致性
+### 铁律 7：PWA Service Worker、版本控制与线上部署一致性
 - **硬约束**：
-  - 每次修改任意前端静态文件（`engine_v2.js` / `presets_v2.js` / `templates.js` / `app.js` / `calibrate.js` / `style.css` / `*.html`），**必须同步递增 `sw.js` 的 `CACHE_NAME`**，确保手机端 PWA 主动淘汰旧缓存。
+  - **四端版本单一事实源**：每次功能迭代或修复发版，必须同步更新 4 处版本号并保持一致：
+    1. `config.js`：`APP_CONFIG.version`、`swCacheVersion`、`docVersion`（UI 页脚/顶栏自动读取展示）；
+    2. `sw.js`：`CACHE_NAME` 必须递增，确保手机端 PWA 主动淘汰旧缓存；
+    3. `CHANGELOG.md`：按语义化版本（SemVer）追加变更记录；
+    4. `ARCHITECTURE_CONSISTENCY.md` / `TEMPLATE_ENGINE_V2.md`：同步顶部版本元信息。
   - `sw.js` 的 `ASSETS` 数组中每一项必须真实存在于部署产物中，严禁出现 404 路径导致 `cache.addAll()` 失败、整站 SW 更新卡死。
   - 本项目托管于 Cloudflare Pages（项目名 `watercam`，非 Git 自动构建），上线命令为：
     ```bash
     npx wrangler pages deploy . --project-name=watercam --branch=main --commit-dirty=true
     ```
+
+### 铁律 8：数据边界与防溢出硬约束（v2.1.0 新增）
+- **文本渐变坐标系**：凡经过 `ctx.translate` + `ctx.scale` 的文本绘制原语，线性渐变必须在变换后的**局部字形包围盒**（`y ∈ [-ascent/scaleY, descent/scaleY]`）内创建，严禁按世界坐标创建渐变。
+- **二进制与画布边界**：`exif.js` 写入固定槽位前必须正则归一化为恒定 20 字节；精校台加载超高像素样张必须按 `≤2560px / 6.5MP` 等比适配（保持 `u = min(w,h)/1000` 比例等价）；多行文本 `canvasCapW` 必须扣除祖先左侧偏移；`localStorage` 写入失败不得向用户谎报成功。
 
 ---
 

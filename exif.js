@@ -23,15 +23,43 @@ function writeAscii(buf, offset, str) {
 }
 
 /**
+ * 将任意日期与时间字符串严格归一化为标准 EXIF 20 字节 ASCII（YYYY:MM:DD HH:MM:SS\0）
+ * 防止非标准输入（如 5 位年份、单数月日、含秒时间）导致 TIFF 缓冲区越界或与水印时间不一致
+ */
+function normalizeExifDateTime(dateStr, timeStr) {
+  const dm = String(dateStr || '').trim().match(/^(\d{1,4})[-./:](\d{1,2})[-./:](\d{1,2})$/);
+  const pad2 = (n) => String(Math.max(0, Math.min(99, parseInt(n, 10) || 0))).padStart(2, '0');
+  const pad4 = (n) => String(Math.max(1, Math.min(9999, parseInt(n, 10) || 2026))).padStart(4, '0');
+
+  let safeDate = '2026:01:01';
+  if (dm) {
+    const y = pad4(dm[1]);
+    const mo = String(Math.max(1, Math.min(12, parseInt(dm[2], 10) || 1))).padStart(2, '0');
+    const da = String(Math.max(1, Math.min(31, parseInt(dm[3], 10) || 1))).padStart(2, '0');
+    safeDate = `${y}:${mo}:${da}`;
+  }
+
+  const tm = String(timeStr || '').trim().match(/^(\d{1,2}):(\d{1,2})(?::(\d{1,2}))?$/);
+  let safeTime = '09:00:00';
+  if (tm) {
+    const hh = String(Math.max(0, Math.min(23, parseInt(tm[1], 10) || 0))).padStart(2, '0');
+    const mm = String(Math.max(0, Math.min(59, parseInt(tm[2], 10) || 0))).padStart(2, '0');
+    const ss = String(Math.max(0, Math.min(59, parseInt(tm[3] ?? '0', 10) || 0))).padStart(2, '0');
+    safeTime = `${hh}:${mm}:${ss}`;
+  }
+
+  // 恒定 19 字节正文 + 1 字节 NUL = 20 字节，杜绝越界覆写
+  return `${safeDate} ${safeTime}`.slice(0, 19).padEnd(19, '0') + '\0';
+}
+
+/**
  * 构造标准 Exif APP1 片段（含 DateTime、DateTimeOriginal、DateTimeDigitized）
  * @param {string} dateStr YYYY-MM-DD
- * @param {string} timeStr HH:MM
+ * @param {string} timeStr HH:MM 或 HH:MM:SS
  * @returns {Uint8Array}
  */
 function buildExifSegment(dateStr, timeStr) {
-  const safeDate = (dateStr || '2026-01-01').replace(/-/g, ':');
-  const safeTime = (timeStr || '09:00').length === 5 ? `${timeStr}:00` : '09:00:00';
-  const dtStr = `${safeDate} ${safeTime}\0`; // 固定 20 字节 ASCII
+  const dtStr = normalizeExifDateTime(dateStr, timeStr); // 严格恒定 20 字节 ASCII
 
   // TIFF 结构布局（Big-Endian 'MM'，偏移量相对 TIFF 起点计算）：
   // 0..7:   TIFF Header (8 bytes)

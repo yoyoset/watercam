@@ -17,26 +17,40 @@ import {
 
 export { getWeekdayLabel, preloadTemplateAssets, extractTemplateMeta, migrateV1ToV2 };
 
-/** 计算字符串视觉全角字数（中文/全角计1，英文/数字/半角计0.5，换行符不计） */
+const _graphemeSegmenter =
+  typeof Intl !== 'undefined' && typeof Intl.Segmenter === 'function'
+    ? new Intl.Segmenter('zh-CN', { granularity: 'grapheme' })
+    : null;
+
+function splitGraphemes(str) {
+  const s = String(str || '');
+  if (!s) return [];
+  if (_graphemeSegmenter) {
+    return Array.from(_graphemeSegmenter.segment(s), (seg) => seg.segment);
+  }
+  return Array.from(s);
+}
+
+/** 计算字符串视觉全角字数（中文/全角/Emoji 计 1，英文/数字/半角计 0.5，换行符不计） */
 export function getVisualCharUnits(str) {
   let units = 0;
-  for (const ch of String(str || '')) {
-    if (ch === '\n' || ch === '\r') continue;
-    units += ch.charCodeAt(0) <= 0x7f ? 0.5 : 1;
+  for (const ch of splitGraphemes(str)) {
+    if (ch === '\n' || ch === '\r' || ch === '\r\n') continue;
+    units += ch.length === 1 && ch.charCodeAt(0) <= 0x7f ? 0.5 : 1;
   }
   return units;
 }
 
-/** 按视觉全角字数上限安全截断（保留换行符） */
+/** 按视觉全角字数上限安全截断（保留换行符且不切碎组合 Emoji） */
 export function sliceByVisualUnits(str, maxUnits) {
   let units = 0;
   let out = '';
-  for (const ch of String(str || '')) {
-    if (ch === '\n' || ch === '\r') {
+  for (const ch of splitGraphemes(str)) {
+    if (ch === '\n' || ch === '\r' || ch === '\r\n') {
       out += ch;
       continue;
     }
-    const cost = ch.charCodeAt(0) <= 0x7f ? 0.5 : 1;
+    const cost = ch.length === 1 && ch.charCodeAt(0) <= 0x7f ? 0.5 : 1;
     if (units + cost > maxUnits + 1e-6) break;
     units += cost;
     out += ch;

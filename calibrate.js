@@ -154,6 +154,50 @@ function performRedo() {
 // 2. 图片压缩与异步加载辅助
 // ============================================================================
 
+function sanitizeFilename(name, fallback = 'watercam-v2-template') {
+  const cleaned = String(name || '')
+    .replace(/[\\/:*?"<>|\x00-\x1f]/g, '_')
+    .trim();
+  return cleaned || fallback;
+}
+
+const DEFAULT_CAL_RENDER_STYLE = {
+  scale: 1,
+  logoScale: 1,
+  cornerLogoScale: 1,
+  fontWeight: 500,
+  mainOpacity: 0.96,
+  verifyOpacity: 0.52,
+  cornerOpacity: 0.92,
+  showPattern: true,
+  patternOpacity: 0.72,
+  showLogo: false,
+  showVerify: true,
+  showCorner: true,
+};
+
+const MAX_REF_CANVAS_EDGE = 2560;
+const MAX_REF_CANVAS_PIXELS = 6500000;
+
+async function normalizeRefImageForCanvas(img) {
+  const iw = img.naturalWidth || img.width || 1080;
+  const ih = img.naturalHeight || img.height || 1440;
+  const edgeRatio = Math.min(1, MAX_REF_CANVAS_EDGE / Math.max(iw, ih));
+  const pixelRatio = iw * ih > MAX_REF_CANVAS_PIXELS ? Math.sqrt(MAX_REF_CANVAS_PIXELS / (iw * ih)) : 1;
+  const ratio = Math.min(edgeRatio, pixelRatio);
+  if (ratio >= 0.999) return { img, downscaled: false, origW: iw, origH: ih };
+
+  const w = Math.max(1, Math.round(iw * ratio));
+  const h = Math.max(1, Math.round(ih * ratio));
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const ctx = c.getContext('2d');
+  ctx.drawImage(img, 0, 0, w, h);
+  const scaledImg = await loadImageFromSrc(c.toDataURL('image/jpeg', 0.92));
+  return { img: scaledImg, downscaled: true, origW: iw, origH: ih };
+}
+
 function loadImageFromSrc(src) {
   return new Promise((resolve, reject) => {
     const img = new Image();
@@ -625,8 +669,18 @@ function renderInspectorUI() {
     inp.addEventListener('focus', () => { pushed = false; });
     inp.addEventListener('input', () => {
       if (!pushed) { pushSnapshot(); pushed = true; }
-      const n = parseFloat(inp.value);
-      if (!Number.isNaN(n)) applyChange(() => onInput(n), false);
+      let n = parseFloat(inp.value);
+      if (Number.isNaN(n)) return;
+      if (min !== undefined) n = Math.max(min, n);
+      if (max !== undefined) n = Math.min(max, n);
+      applyChange(() => onInput(n), false);
+    });
+    inp.addEventListener('blur', () => {
+      let n = parseFloat(inp.value);
+      if (Number.isNaN(n)) return;
+      if (min !== undefined) n = Math.max(min, n);
+      if (max !== undefined) n = Math.min(max, n);
+      inp.value = String(n);
     });
     return inp;
   };
@@ -1241,6 +1295,7 @@ async function loadBaseTemplate(tplId) {
 
   const defs = calState.templateV2.defaults || {};
   const rs = calState.renderState;
+  Object.assign(rs, DEFAULT_CAL_RENDER_STYLE);
   for (const k of [
     'tagText', 'verifyText', 'cornerTitle', 'cornerSub', 'cornerBadge', 'codePrefix',
     'scale', 'logoScale', 'cornerLogoScale', 'fontWeight', 'mainOpacity', 'verifyOpacity',
@@ -1305,6 +1360,14 @@ function buildExportTemplatePayload(name, description, targetId) {
     cornerSub: rs.cornerSub,
     cornerBadge: rs.cornerBadge,
     codePrefix: rs.codePrefix,
+    scale: rs.scale,
+    logoScale: rs.logoScale,
+    cornerLogoScale: rs.cornerLogoScale,
+    fontWeight: rs.fontWeight,
+    mainOpacity: rs.mainOpacity,
+    verifyOpacity: rs.verifyOpacity,
+    cornerOpacity: rs.cornerOpacity,
+    patternOpacity: rs.patternOpacity,
     showLogo: rs.showLogo,
     showVerify: rs.showVerify,
     showCorner: rs.showCorner,
@@ -1456,13 +1519,22 @@ function bindEvents() {
   $('refInput').addEventListener('change', async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const url = await fileToDataUrl(file);
-    const img = await loadImageFromSrc(url);
-    calState.refImage = img;
-    $('calEmptyHint').style.display = 'none';
-    renderCalCanvas();
-    fitViewport();
-    showToast(`已加载样张 (${img.naturalWidth}×${img.naturalHeight})`);
+    try {
+      const url = await fileToDataUrl(file);
+      const rawImg = await loadImageFromSrc(url);
+      const { img, downscaled, origW, origH } = await normalizeRefImageForCanvas(rawImg);
+      calState.refImage = img;
+      $('calEmptyHint').style.display = 'none';
+      renderCalCanvas();
+      fitViewport();
+      if (downscaled) {
+        showToast(`已加载样张（原图 ${origW}×${origH}，已等比适配至 ${img.naturalWidth}×${img.naturalHeight} 防显存溢出）`, 3600);
+      } else {
+        showToast(`已加载样张 (${img.naturalWidth}×${img.naturalHeight})`);
+      }
+    } catch (err) {
+      showToast('样张读取失败，请更换 JPG/PNG 格式重试');
+    }
     e.target.value = '';
   });
 
@@ -1857,12 +1929,13 @@ function bindEvents() {
   });
   $('downloadTplFileBtn').addEventListener('click', () => {
     const name = $('exportTplName').value.trim() || 'watercam-v2-template';
+    const safeFileName = sanitizeFilename(name, 'watercam-v2-template');
     const payload = buildExportTemplatePayload(name, 'V2 精校导出模板');
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `${name}.watercam.json`;
+    a.download = `${safeFileName}.watercam.json`;
     document.body.appendChild(a);
     a.click();
     a.remove();
@@ -1941,7 +2014,7 @@ function bindEvents() {
 async function ensureCalFontsLoaded() {
   if (!document.fonts || !document.fonts.load) return;
   const rs = calState.renderState;
-  const bodySample = `${rs.location || ''}${rs.date || ''}${rs.weekday || ''}${rs.verifyText || ''}${rs.cornerSub || ''}${rs.cornerBadge || ''}${rs.codePrefix || ''}${rs.antiFakeCode || ''}0123456789.`;
+  const bodySample = `${rs.location || ''}${rs.remark || ''}${rs.date || ''}${rs.weekday || ''}${rs.verifyText || ''}${rs.cornerTitle || ''}${rs.cornerSub || ''}${rs.cornerBadge || ''}${rs.codePrefix || ''}${rs.antiFakeCode || ''}0123456789.`;
   try {
     await Promise.all([
       document.fonts.load('600 48px "WaterCamNum"', rs.time || '14:03'),
@@ -1958,6 +2031,9 @@ async function ensureCalFontsLoaded() {
 }
 
 async function init() {
+  if ($('calVersionBadge')) {
+    $('calVersionBadge').textContent = `v${APP_CONFIG.version}`;
+  }
   renderBaseTemplateSelect();
   bindEvents();
   const urlTplId = new URLSearchParams(location.search).get('tpl');

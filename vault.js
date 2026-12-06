@@ -12,7 +12,7 @@ const sessionVaultMap = new Map();
 
 function bytesToBase64(bytes) {
   let binary = '';
-  const chunkSize = 0x8000;
+  const chunkSize = 0x4000;
   for (let i = 0; i < bytes.length; i += chunkSize) {
     const chunk = bytes.subarray(i, i + chunkSize);
     binary += String.fromCharCode(...chunk);
@@ -134,8 +134,10 @@ function readRememberedList() {
 function writeRememberedList(list) {
   try {
     localStorage.setItem(VAULT_STORAGE_KEY, JSON.stringify(list));
+    return true;
   } catch (err) {
     console.warn('缓存已解锁模板失败:', err);
+    return false;
   }
 }
 
@@ -179,14 +181,26 @@ export async function unlockVaultTemplateByPassphrase(passphrase, { remember = f
   const clean = { ...payload, scope: 'vault', _remembered: Boolean(remember) };
   sessionVaultMap.set(clean.id, clean);
 
+  let actuallyRemembered = Boolean(remember);
   const list = readRememberedList().filter((t) => t.id !== clean.id);
-  if (remember) {
+  if (actuallyRemembered) {
     const { _remembered, render, ...serializable } = clean;
     list.unshift(serializable);
+    const saved = writeRememberedList(list);
+    if (!saved) {
+      actuallyRemembered = false;
+    }
+  } else {
+    writeRememberedList(list);
   }
-  writeRememberedList(list);
+  clean._remembered = actuallyRemembered;
+  sessionVaultMap.set(clean.id, clean);
 
-  return normalizeVaultTemplate(clean, remember);
+  const normalized = normalizeVaultTemplate(clean, actuallyRemembered);
+  if (remember && !actuallyRemembered) {
+    normalized._storageQuotaWarning = '本机存储空间已满，已降级为仅本次会话有效';
+  }
+  return normalized;
 }
 
 /** 锁定并移除已解锁的专属模板（同时清除本机缓存） */

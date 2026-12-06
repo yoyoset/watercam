@@ -1,5 +1,25 @@
 # 更新日志 (Changelog)
 
+> **当前版本**：`v2.1.0` · **引擎 Schema**：`v2` · **SW 缓存**：`watercam-v61` · **文档版本**：`v2.1.0`
+
+## v2.1.0 (2026-12-06)
+
+- **修复时间数字与文本线性渐变失效**
+  - 修复 `engine_v2.js` 在 `ctx.translate` + `ctx.scale` 之前按世界坐标创建线性渐变，导致渐变区间与局部字形坐标错位、整段文字只显示首色标的问题；现统一在局部字形坐标系下构建线性渐变（兼容单行、多行、等宽防伪码与方点日期）。
+- **全面修复数据溢出与跨端/跨模板不一致隐患**
+  - **EXIF 缓冲区边界 (`exif.js`)**：严格归一化日期时间为恒定 20 字节 ASCII（`YYYY:MM:DD HH:MM:SS\0`），支持含秒时间，防止异常超长年份越界覆写 TIFF `ExifSubIFD` 结构。
+  - **多行排版与防溢出 (`engine_v2.js` / `templates.js` / `app.js`)**：`canvasCapW` 扣除祖先左侧偏移防止放大后右侧溢出；`wrapText` 超出 `maxLines` 时输出 `warnings`；主页限制地点最大换行数；`getVisualCharUnits` / `sliceByVisualUnits` 升级为 `Intl.Segmenter` 字素簇计量，防止切碎组合 Emoji；为固定宽度卡片（`minimal_work`）开启 `clipChildren` 防溢框；`drawGuillochePattern` 增加 `u <= 0` 与迭代上限防死循环。
+  - **数值范围与状态隔离 (`app.js` / `calibrate.js` / `presets_v2.js` / `index.html`)**：统一 `mainOpacity` 滑块下限为 `0.3`；主页滑块与精校台数字输入强制 clamp；切换模板前重置缺省样式字段与 `customToggles`、增加异步 Logo 加载代次校验；精校台导出 `defaults` 同步完整运行态参数。
+  - **存储配额与显存防溢出 (`vault.js` / `app.js` / `calibrate.js` / `engine_v2.js`)**：`vault.js` 存储满时不再假装已缓存，而是如实降级并提示；`DISCLAIMER_KEY` 写入加异常捕获；精校台超大样张自动等比适配（≤2560px / 6.5MP）防移动端双 Canvas 白屏；资产缓存 Key 升级为头+中+尾采样并限制最大 64 条；字体预加载补齐 `remark` 与 `cornerTitle` 样本；导出文件名过滤非法字符。
+- **建立统一版本控制体系**
+  - 在 `config.js` 集中声明 `version`、`engineSchemaVersion`、`swCacheVersion`、`docVersion`，在主页与精校台 UI 自动展示版本号，并同步 `sw.js`（`watercam-v61`）与架构/规格文档版本。
+
+## v2.0.0 (2026-12-06)
+
+- **V2 声明式模板引擎与树形精校工作台上线** (`4611294`, `1da20c3`, `7149cca`)
+  - 实现 `engine_v2.js` 三阶段确定性渲染流水线、`presets_v2.js` 无损 V1→V2 迁移器与树形 Inspector 精校工作台。
+  - 修复移动端纯数字/黑体负 `actualBoundingBoxDescent` 导致的胶囊文字上偏、同步 8 组字体显式预加载，并完善 `ARCHITECTURE_CONSISTENCY.md`。
+
 ## 2026-12-05
 
 - **防伪码生成简化与固定位置等宽对齐**

@@ -78,6 +78,29 @@ const state = {
 
 let presets = [...APP_CONFIG.defaultPresets];
 let toastTimer = null;
+let applyTemplateToken = 0;
+
+function sanitizeFilename(name, fallback = 'watercam') {
+  const cleaned = String(name || '')
+    .replace(/[\\/:*?"<>|\x00-\x1f]/g, '_')
+    .trim();
+  return cleaned || fallback;
+}
+
+const DEFAULT_TEMPLATE_STYLE_STATE = {
+  scale: 1,
+  logoScale: 1,
+  cornerLogoScale: 1,
+  fontWeight: 500,
+  mainOpacity: 0.96,
+  verifyOpacity: 0.52,
+  cornerOpacity: 0.92,
+  showPattern: true,
+  patternOpacity: 0.72,
+  showLogo: false,
+  showVerify: true,
+  showCorner: true,
+};
 
 function showToast(msg, duration = 2600) {
   const el = $('toast');
@@ -206,6 +229,8 @@ function normalizeToStandardSize(srcW, srcH, aspectMode = state.aspectMode) {
   const shortSide = APP_CONFIG.standardShortSide || 768;
   const longSide = APP_CONFIG.standardLongSide || 1024;
   const maxLongSide = APP_CONFIG.standardMaxLongSide || 1600;
+  const safeSrcW = Math.max(1, Number(srcW) || shortSide);
+  const safeSrcH = Math.max(1, Number(srcH) || longSide);
 
   if (aspectMode === 'portrait_3_4') {
     return { w: shortSide, h: longSide };
@@ -214,21 +239,28 @@ function normalizeToStandardSize(srcW, srcH, aspectMode = state.aspectMode) {
     return { w: longSide, h: shortSide };
   }
   if (aspectMode === 'original') {
-    const minDim = Math.min(srcW, srcH);
+    const minDim = Math.min(safeSrcW, safeSrcH);
     const ratio = shortSide / minDim;
-    let w = Math.round(srcW * ratio);
-    let h = Math.round(srcH * ratio);
+    let w = Math.max(1, Math.round(safeSrcW * ratio));
+    let h = Math.max(1, Math.round(safeSrcH * ratio));
     const maxDim = Math.max(w, h);
     if (maxDim > maxLongSide) {
       const capRatio = maxLongSide / maxDim;
-      w = Math.round(w * capRatio);
-      h = Math.round(h * capRatio);
+      w = Math.max(1, Math.round(w * capRatio));
+      h = Math.max(1, Math.round(h * capRatio));
+    }
+    // 防止极端细长图（如 100×5000）短边塌缩导致水印不可见
+    const minEdgeGuard = 240;
+    if (Math.min(w, h) < minEdgeGuard) {
+      const boost = minEdgeGuard / Math.min(w, h);
+      w = Math.min(maxLongSide * 2, Math.round(w * boost));
+      h = Math.min(maxLongSide * 2, Math.round(h * boost));
     }
     return { w, h };
   }
 
   // standard_auto: 横图统一 1024×768，竖图/方图统一 768×1024
-  return srcW > srcH
+  return safeSrcW > safeSrcH
     ? { w: longSide, h: shortSide }
     : { w: shortSide, h: longSide };
 }
@@ -274,7 +306,9 @@ function renderPreview() {
 
 /** 应用指定模板的约束与默认配置（公共模板不加载任何第三方 Logo） */
 function applyTemplate(tpl, { silent = false, updateUrl = true } = {}) {
+  const token = ++applyTemplateToken;
   state.templateId = tpl.id;
+  state.customToggles = {};
   state.calibration = { ...DEFAULT_CALIBRATION, ...(tpl.calibration || {}) };
   if (tpl.defaults) {
     const {
@@ -284,10 +318,12 @@ function applyTemplate(tpl, { silent = false, updateUrl = true } = {}) {
       customCornerLogoDataUrl,
       ...restDefaults
     } = tpl.defaults;
-    Object.assign(state, restDefaults);
+    // 先复位通用样式/开关默认值，避免上一个模板的参数残留污染新模板
+    Object.assign(state, DEFAULT_TEMPLATE_STYLE_STATE, restDefaults);
     if (customLogoDataUrl) {
       const img = new Image();
       img.onload = () => {
+        if (token !== applyTemplateToken) return;
         state.logoImage = img;
         updateFieldVisibility();
         renderPreview();
@@ -303,6 +339,7 @@ function applyTemplate(tpl, { silent = false, updateUrl = true } = {}) {
     if (customCornerLogoDataUrl) {
       const img = new Image();
       img.onload = () => {
+        if (token !== applyTemplateToken) return;
         state.cornerLogoImage = img;
         updateFieldVisibility();
         renderPreview();
@@ -454,34 +491,74 @@ function renderPresetsUI() {
   });
 }
 
-function getMaxLocationChars() {
+function getLocationConstraints() {
   const tpl = getTemplateById(state.templateId);
-  return tpl?.maxLocationChars ?? null;
+  let maxLines = null;
+  const walk = (nodes) => {
+    for (const n of nodes || []) {
+      if (n.type === 'text' && n.bindField === 'location' && n.multiline && n.maxLines > 0) {
+        maxLines = n.maxLines;
+        return;
+      }
+      if (Array.isArray(n.children)) walk(n.children);
+    }
+  };
+  walk(tpl?.roots);
+  return {
+    maxUnits: tpl?.maxLocationChars ?? null,
+    maxLines,
+  };
+}
+
+function clampLocationLines(str, maxLines) {
+  if (!maxLines || maxLines <= 0) return str;
+  const lines = String(str || '').split(/\r?\n/);
+  if (lines.length <= maxLines) return str;
+  return lines.slice(0, maxLines).join('\n');
 }
 
 function syncLocationLimit({ notify = false } = {}) {
-  const maxUnits = getMaxLocationChars();
+  const { maxUnits, maxLines } = getLocationConstraints();
   const input = $('locationInput');
   const counter = $('locationCounter');
   if (!input) return;
 
+  let locVal = state.location || '';
+  let changed = false;
+  if (maxLines) {
+    const lineClamped = clampLocationLines(locVal, maxLines);
+    if (lineClamped !== locVal) {
+      locVal = lineClamped;
+      changed = true;
+    }
+  }
+
   if (maxUnits) {
     input.removeAttribute('maxlength');
-    input.placeholder = `输入地点（最多两行共${maxUnits}字，2个英文算1字，回车或超19字自动换行）`;
-    const curUnits = getVisualCharUnits(state.location || '');
+    input.placeholder = `输入地点（最多${maxLines || 2}行共${maxUnits}字，2个英文算1字，回车或超行宽自动换行）`;
+    const curUnits = getVisualCharUnits(locVal);
     if (curUnits > maxUnits + 1e-6) {
-      state.location = sliceByVisualUnits(state.location || '', maxUnits);
+      locVal = sliceByVisualUnits(locVal, maxUnits);
+      changed = true;
+    }
+    if (changed) {
+      state.location = locVal;
       input.value = state.location;
       saveState();
-      if (notify) showToast(`当前模板地址限 ${maxUnits} 字以内（两行），已自动截断`);
+      if (notify) showToast(`当前模板地址限 ${maxLines || 2} 行 ${maxUnits} 字以内，已自动截断`);
     }
     if (counter) {
       const used = getVisualCharUnits(state.location || '');
       const usedText = Number.isInteger(used) ? String(used) : used.toFixed(1);
-      counter.textContent = `${usedText}/${maxUnits} 字（2英文=1字，最多2行）`;
+      counter.textContent = `${usedText}/${maxUnits} 字（2英文=1字，最多${maxLines || 2}行）`;
       counter.classList.toggle('at-limit', used >= maxUnits);
     }
   } else {
+    if (changed) {
+      state.location = locVal;
+      input.value = state.location;
+      saveState();
+    }
     input.removeAttribute('maxlength');
     input.placeholder = '输入省市区街道或地点名称（支持多行）';
     if (counter) {
@@ -550,21 +627,27 @@ function syncInputsFromState() {
   $('codeInput').value = state.antiFakeCode;
   syncLocationLimit();
 
+  const syncRange = (rangeId, labelId, key) => {
+    const el = $(rangeId);
+    const min = parseFloat(el.min);
+    const max = parseFloat(el.max);
+    let val = Number(state[key]);
+    if (!Number.isFinite(val)) val = parseFloat(el.defaultValue) || 1;
+    if (Number.isFinite(min)) val = Math.max(min, val);
+    if (Number.isFinite(max)) val = Math.min(max, val);
+    state[key] = val;
+    el.value = String(val);
+    $(labelId).textContent = `${Math.round(val * 100)}%`;
+  };
+
   $('fontWeightSelect').value = String(state.fontWeight);
-  $('scaleRange').value = String(state.scale);
-  $('scaleLabel').textContent = `${Math.round(state.scale * 100)}%`;
-  $('logoScaleRange').value = String(state.logoScale);
-  $('logoScaleLabel').textContent = `${Math.round(state.logoScale * 100)}%`;
-  $('cornerLogoScaleRange').value = String(state.cornerLogoScale);
-  $('cornerLogoScaleLabel').textContent = `${Math.round(state.cornerLogoScale * 100)}%`;
-  $('mainOpacityRange').value = String(state.mainOpacity);
-  $('mainOpacityLabel').textContent = `${Math.round(state.mainOpacity * 100)}%`;
-  $('verifyOpacityRange').value = String(state.verifyOpacity);
-  $('verifyOpacityLabel').textContent = `${Math.round(state.verifyOpacity * 100)}%`;
-  $('cornerOpacityRange').value = String(state.cornerOpacity);
-  $('cornerOpacityLabel').textContent = `${Math.round(state.cornerOpacity * 100)}%`;
-  $('patternOpacityRange').value = String(state.patternOpacity);
-  $('patternOpacityLabel').textContent = `${Math.round(state.patternOpacity * 100)}%`;
+  syncRange('scaleRange', 'scaleLabel', 'scale');
+  syncRange('logoScaleRange', 'logoScaleLabel', 'logoScale');
+  syncRange('cornerLogoScaleRange', 'cornerLogoScaleLabel', 'cornerLogoScale');
+  syncRange('mainOpacityRange', 'mainOpacityLabel', 'mainOpacity');
+  syncRange('verifyOpacityRange', 'verifyOpacityLabel', 'verifyOpacity');
+  syncRange('cornerOpacityRange', 'cornerOpacityLabel', 'cornerOpacity');
+  syncRange('patternOpacityRange', 'patternOpacityLabel', 'patternOpacity');
 
   $('showPatternToggle').checked = state.showPattern;
   $('showLogoToggle').checked = state.showLogo;
@@ -638,7 +721,7 @@ function loadImageFile(file, onLoaded) {
 /** 预加载当前水印文本所需的自定义与分片字体（确保 Canvas 渲染不回退系统圆角字体） */
 async function ensureWatermarkFontsLoaded() {
   if (!document.fonts || !document.fonts.load) return;
-  const bodySample = `${state.location || ''}${state.date || ''}${state.weekday || ''}${state.verifyText || ''}${state.cornerSub || ''}${state.cornerBadge || ''}${state.codePrefix || ''}${state.antiFakeCode || ''}0123456789.`;
+  const bodySample = `${state.location || ''}${state.remark || ''}${state.date || ''}${state.weekday || ''}${state.verifyText || ''}${state.cornerTitle || ''}${state.cornerSub || ''}${state.cornerBadge || ''}${state.codePrefix || ''}${state.antiFakeCode || ''}0123456789.`;
   try {
     await Promise.all([
       document.fonts.load('600 48px "WaterCamNum"', state.time || '14:03'),
@@ -696,8 +779,10 @@ async function exportWatermarkedImage() {
     }
   }
 
-  const cleanTime = (state.time || '0000').replace(/:/g, '');
-  const filename = `${state.photoName}_${state.date}_${cleanTime}.jpg`;
+  const cleanTime = sanitizeFilename((state.time || '0000').replace(/:/g, ''), '0000');
+  const cleanDate = sanitizeFilename(state.date || 'date', 'date');
+  const cleanName = sanitizeFilename(state.photoName, 'watercam');
+  const filename = `${cleanName}_${cleanDate}_${cleanTime}.jpg`;
   const url = URL.createObjectURL(finalBlob);
   const a = document.createElement('a');
   a.href = url;
@@ -809,8 +894,15 @@ function bindEvents() {
   let locComposing = false;
   const locEl = $('locationInput');
   const applyLocationInput = () => {
-    const maxUnits = getMaxLocationChars();
+    const { maxUnits, maxLines } = getLocationConstraints();
     let val = locEl.value;
+    if (maxLines) {
+      const clampedLines = clampLocationLines(val, maxLines);
+      if (clampedLines !== val) {
+        val = clampedLines;
+        locEl.value = val;
+      }
+    }
     if (maxUnits && getVisualCharUnits(val) > maxUnits + 1e-6) {
       val = sliceByVisualUnits(val, maxUnits);
       locEl.value = val;
@@ -961,7 +1053,11 @@ function bindEvents() {
       const tpl = await unlockVaultTemplateByPassphrase(pass, { remember });
       passInput.value = '';
       applyTemplate(tpl, { silent: true });
-      showToast(`已解锁「${tpl.name}」（${remember ? '已缓存本机' : '仅本次页面有效'}）`, 3200);
+      if (tpl._storageQuotaWarning) {
+        showToast(`已解锁「${tpl.name}」（${tpl._storageQuotaWarning}）`, 4200);
+      } else {
+        showToast(`已解锁「${tpl.name}」（${tpl.remembered ? '已缓存本机' : '仅本次页面有效'}）`, 3200);
+      }
     } catch (err) {
       showToast(err.message || '口令无效或解锁失败', 3200);
     } finally {
@@ -1006,7 +1102,11 @@ function bindEvents() {
   $('openDisclaimerBtn').addEventListener('click', openDisclaimer);
   $('footerDisclaimerLink').addEventListener('click', openDisclaimer);
   $('acceptDisclaimerBtn').addEventListener('click', () => {
-    localStorage.setItem(DISCLAIMER_KEY, '1');
+    try {
+      localStorage.setItem(DISCLAIMER_KEY, '1');
+    } catch (err) {
+      console.warn('写入免责声明确认状态失败:', err);
+    }
     $('disclaimerModal').hidden = true;
   });
 
@@ -1106,6 +1206,9 @@ function init() {
   renderPresetsUI();
   syncInputsFromState();
   bindEvents();
+  if ($('appVersionBadge')) {
+    $('appVersionBadge').textContent = `v${APP_CONFIG.version}`;
+  }
   registerSW();
 
   // 首次访问弹出免责声明

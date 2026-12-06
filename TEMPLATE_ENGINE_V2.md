@@ -1,5 +1,6 @@
 # WaterCam 模板引擎与精校工作台 V2：模块化工程规格说明书
 
+> **版本对齐**：应用 `v2.1.0` · 引擎 Schema `v2` · SW 缓存 `watercam-v61` · 文档 `v2.1.0`
 > **文档定位**：本文件为 WaterCam V2 升级的**可执行工程规格书**，遵循「模块化分层 + 契约驱动 + 先本地像素回归验证再部署 Cloudflare」原则。
 > **核心目标**：消除现有 `templates.js` / `calibrate.js` 的 90+ 扁平硬编码滑块，建立**「5 类标准元素 + 声明式场景树 + 三阶段确定性布局引擎 + 运行时绑定协议 + 树形 Inspector 精校台」**，实现对现有 `classic_checkin` / `minimal_work` 及线上 `vault/*.enc` 的 100% 兼容与自由扩展。
 
