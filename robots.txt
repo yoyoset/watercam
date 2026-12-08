@@ -1,5 +1,6 @@
 User-agent: *
 Allow: /
+Disallow: /test_v2
 Disallow: /test_v2.html
 Disallow: /vault/
 
