@@ -4,7 +4,27 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#0f172a" />
-  <title>模板精校工作台 V2 · 印记相机 WaterCam</title>
+  <title>模板精校工作台 V2 · 印记相机 WaterCam（可视化水印排版微调）</title>
+  <meta name="description" content="印记相机 WaterCam 可视化模板精校工作台：支持上传参考样张叠图对照与差值高亮，像素级微调水印字号、字距、边距、透明度与颜色，并支持本地保存或导出 JSON 模板配置。" />
+  <meta name="keywords" content="水印模板编辑器,自定义水印排版,水印精校工作台,JSON水印模板,印记相机,WaterCam" />
+  <meta name="robots" content="index, follow" />
+  <link rel="canonical" href="https://watercam.pages.dev/calibrate.html" />
+  <meta property="og:type" content="website" />
+  <meta property="og:locale" content="zh_CN" />
+  <meta property="og:site_name" content="印记相机 WaterCam" />
+  <meta property="og:url" content="https://watercam.pages.dev/calibrate.html" />
+  <meta property="og:title" content="模板精校工作台 V2 · 印记相机 WaterCam" />
+  <meta property="og:description" content="上传参考样张叠图对照，像素级微调自定义水印字号、位置与配色，支持导出 JSON 模板复用。" />
+  <meta property="og:image" content="https://watercam.pages.dev/assets/screenshots/calibrate-preview.png" />
+  <meta property="og:image:width" content="1024" />
+  <meta property="og:image:height" content="640" />
+  <meta property="og:image:alt" content="印记相机 WaterCam 模板精校工作台界面" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="模板精校工作台 V2 · 印记相机 WaterCam" />
+  <meta name="twitter:description" content="可视化叠图对照与像素级自定义水印排版工具，纯本地运行零上传。" />
+  <meta name="twitter:image" content="https://watercam.pages.dev/assets/screenshots/calibrate-preview.png" />
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
+  <link rel="dns-prefetch" href="https://cdn.jsdelivr.net" />
   <link rel="icon" type="image/svg+xml" href="./icon.svg" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/misans@4.0.0/lib/Normal/MiSans-Regular.min.css" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/misans@4.0.0/lib/Normal/MiSans-Medium.min.css" />
@@ -112,15 +132,19 @@
           <select id="baseTemplateSelect" style="flex: 1;"></select>
           <button type="button" class="btn btn-sm btn-primary" id="sidePickRefBtn">上传样张</button>
         </div>
-        <div class="inline-row">
-          <label class="cal-check"><input type="checkbox" id="calShowLogoToggle" /> <span>顶部Logo</span></label>
-          <button type="button" class="btn btn-sm" id="calPickLogoBtn">传Logo</button>
-          <button type="button" class="btn btn-sm btn-ghost" id="calClearLogoBtn">清</button>
-          <input type="file" id="calLogoInput" class="hidden-input" accept="image/*" />
-          <label class="cal-check" style="margin-left:auto;"><input type="checkbox" id="calShowCornerToggle" checked /> <span>角标</span></label>
-          <button type="button" class="btn btn-sm" id="calPickCornerLogoBtn">传角标</button>
-          <button type="button" class="btn btn-sm btn-ghost" id="calClearCornerLogoBtn">字</button>
-          <input type="file" id="calCornerLogoInput" class="hidden-input" accept="image/*" />
+        <div class="inline-row cal-toggle-bar">
+          <div class="cal-inline-group">
+            <label class="cal-check"><input type="checkbox" id="calShowLogoToggle" /> <span>顶部Logo</span></label>
+            <button type="button" class="btn btn-sm" id="calPickLogoBtn">传Logo</button>
+            <button type="button" class="btn btn-sm btn-ghost" id="calClearLogoBtn">清</button>
+            <input type="file" id="calLogoInput" class="hidden-input" accept="image/*" />
+          </div>
+          <div class="cal-inline-group">
+            <label class="cal-check"><input type="checkbox" id="calShowCornerToggle" checked /> <span>角标</span></label>
+            <button type="button" class="btn btn-sm" id="calPickCornerLogoBtn">传角标</button>
+            <button type="button" class="btn btn-sm btn-ghost" id="calClearCornerLogoBtn">字</button>
+            <input type="file" id="calCornerLogoInput" class="hidden-input" accept="image/*" />
+          </div>
         </div>
         <div class="inline-row">
           <label class="cal-check"><input type="checkbox" id="calShowVerifyToggle" checked /> <span>验证条</span></label>

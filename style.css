@@ -730,3 +730,150 @@ details.advanced-box[open] .advanced-toggle-pill::after {
 #calCodeInput {
   font-family: "Roboto Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
+
+/* 首页底部非侵入式功能简介与 FAQ（面向用户与搜索引擎） */
+.seo-overview {
+  max-width: 1240px;
+  margin: 8px auto 0;
+  padding: 0 16px 12px;
+}
+
+.seo-overview-inner {
+  background: rgba(17, 24, 39, 0.72);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 18px 20px;
+}
+
+.seo-intro-head h2 {
+  margin: 0 0 6px;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.seo-intro-head p {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.65;
+  color: var(--text-muted);
+}
+
+.seo-intro-head a,
+.seo-feature-item a,
+.seo-faq a {
+  color: var(--primary);
+  text-decoration: none;
+}
+
+.seo-intro-head a:hover,
+.seo-feature-item a:hover,
+.seo-faq a:hover {
+  text-decoration: underline;
+}
+
+.seo-feature-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.seo-feature-item {
+  background: rgba(30, 41, 59, 0.45);
+  border: 1px solid rgba(51, 65, 85, 0.75);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+}
+
+.seo-feature-item h3 {
+  margin: 0 0 4px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.seo-feature-item p {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--text-muted);
+}
+
+.seo-faq {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(51, 65, 85, 0.7);
+}
+
+.seo-faq h3 {
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.seo-faq details {
+  border-bottom: 1px dashed rgba(51, 65, 85, 0.6);
+  padding: 6px 0;
+}
+
+.seo-faq details:last-child {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+
+.seo-faq summary {
+  cursor: pointer;
+  font-size: 12.5px;
+  color: var(--text);
+  font-weight: 500;
+  list-style: none;
+}
+
+.seo-faq summary::-webkit-details-marker {
+  display: none;
+}
+
+.seo-faq summary::before {
+  content: "+ ";
+  color: var(--primary);
+  font-weight: 700;
+}
+
+.seo-faq details[open] summary::before {
+  content: "- ";
+}
+
+.seo-faq details p {
+  margin: 6px 0 2px;
+  padding-left: 14px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--text-muted);
+}
+
+.seo-faq code {
+  font-family: "Roboto Mono", ui-monospace, monospace;
+  font-size: 11.5px;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+@media (max-width: 860px) {
+  .seo-overview {
+    padding: 0 12px 10px;
+  }
+
+  .seo-feature-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 520px) {
+  .seo-feature-grid {
+    grid-template-columns: 1fr;
+  }
+}

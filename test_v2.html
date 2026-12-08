@@ -1,0 +1,362 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>WaterCam V1 vs V2 像素回归测试台</title>
+  <style>
+    @font-face {
+      font-family: "WaterCamNum";
+      src: url("./assets/fonts/time-num.woff") format("woff");
+      font-display: swap;
+    }
+    @font-face {
+      font-family: "WaterCamTag";
+      src: url("./assets/fonts/tag-heavy.woff") format("woff");
+      font-display: swap;
+    }
+    body {
+      margin: 0;
+      padding: 20px;
+      background: #0f172a;
+      color: #e2e8f0;
+      font-family: system-ui, -apple-system, sans-serif;
+    }
+    h1 { margin: 0 0 12px; font-size: 20px; }
+    .summary {
+      padding: 12px 16px;
+      background: #1e293b;
+      border-radius: 10px;
+      margin-bottom: 18px;
+      border: 1px solid #334155;
+      font-size: 14px;
+    }
+    .pass { color: #4ade80; font-weight: 700; }
+    .fail { color: #f87171; font-weight: 700; }
+    .case-card {
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 10px;
+      padding: 14px;
+      margin-bottom: 16px;
+    }
+    .case-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+      font-size: 14px;
+    }
+    .canvases {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+    }
+    .canvases canvas {
+      width: 100%;
+      height: auto;
+      background: #334155;
+      border-radius: 6px;
+    }
+    .metrics {
+      margin-top: 8px;
+      font-family: monospace;
+      font-size: 12px;
+      color: #cbd5e1;
+      white-space: pre-wrap;
+    }
+  </style>
+</head>
+<body>
+  <h1>WaterCam V1 vs V2 像素回归测试台（本地验证）</h1>
+  <div id="summary" class="summary">正在运行 6 组回归用例...</div>
+  <div id="casesContainer"></div>
+
+  <script type="module">
+    import { TEMPLATES, DEFAULT_CALIBRATION } from './templates.js';
+    import { renderSceneGraph } from './engine_v2.js';
+    import { buildClassicCheckinV2, buildMinimalWorkV2, findNodeInTree } from './presets_v2.js';
+
+    const W = 768;
+    const H = 1024;
+
+    function createBgCanvas() {
+      const c = document.createElement('canvas');
+      c.width = W;
+      c.height = H;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#334155';
+      ctx.fillRect(0, 0, W, H);
+      return c;
+    }
+
+    function createSyntheticLogo(w, h, color, label) {
+      const c = document.createElement('canvas');
+      c.width = w;
+      c.height = h;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = color;
+      ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 28px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(label, w / 2, h / 2);
+      return c;
+    }
+
+    function compareCanvases(c1, c2) {
+      const d1 = c1.getContext('2d').getImageData(0, 0, W, H).data;
+      const d2 = c2.getContext('2d').getImageData(0, 0, W, H).data;
+      const diffC = document.createElement('canvas');
+      diffC.width = W;
+      diffC.height = H;
+      const diffCtx = diffC.getContext('2d');
+      const diffImg = diffCtx.createImageData(W, H);
+      let sqSum = 0;
+      let diffPixels = 0;
+      for (let i = 0; i < d1.length; i += 4) {
+        const dr = Math.abs(d1[i] - d2[i]);
+        const dg = Math.abs(d1[i + 1] - d2[i + 1]);
+        const db = Math.abs(d1[i + 2] - d2[i + 2]);
+        const da = Math.abs(d1[i + 3] - d2[i + 3]);
+        const maxD = Math.max(dr, dg, db, da);
+        if (maxD > 12) diffPixels++;
+        sqSum += (dr * dr + dg * dg + db * db) / 3;
+        diffImg.data[i] = Math.min(255, dr * 4);
+        diffImg.data[i + 1] = Math.min(255, dg * 4);
+        diffImg.data[i + 2] = Math.min(255, db * 4);
+        diffImg.data[i + 3] = 255;
+      }
+      diffCtx.putImageData(diffImg, 0, 0);
+      const rmse = Math.sqrt(sqSum / (W * H));
+      const diffRatio = diffPixels / (W * H);
+      return { diffC, rmse, diffRatio };
+    }
+
+    function baseState(overrides = {}) {
+      return {
+        date: '2026-12-06',
+        time: '09:30',
+        weekday: '星期日',
+        tagText: '打卡',
+        location: '北京市朝阳区建国门外大街1号',
+        remark: '',
+        verifyText: '时间水印相机已记录 | 时间地点已同步',
+        cornerTitle: '时间水印',
+        cornerSub: '相机',
+        cornerBadge: '真实记录',
+        codePrefix: '防伪',
+        antiFakeCode: 'A1B2C3D4E5F6G7',
+        scale: 1,
+        logoScale: 1,
+        cornerLogoScale: 1,
+        fontWeight: 500,
+        mainOpacity: 0.96,
+        verifyOpacity: 0.52,
+        cornerOpacity: 0.92,
+        showPattern: true,
+        patternOpacity: 0.72,
+        showLogo: false,
+        showVerify: true,
+        showCorner: true,
+        calibration: { ...DEFAULT_CALIBRATION },
+        logoImage: null,
+        cornerLogoImage: null,
+        ...overrides,
+      };
+    }
+
+    function renderV1(tplId, st) {
+      const c = createBgCanvas();
+      const ctx = c.getContext('2d');
+      const tpl = TEMPLATES.find((t) => t.id === tplId);
+      tpl.render(ctx, W, H, st);
+      return c;
+    }
+
+    function renderV2(v2Tpl, st) {
+      const c = createBgCanvas();
+      const ctx = c.getContext('2d');
+      const res = renderSceneGraph(ctx, W, H, v2Tpl, st);
+      return { canvas: c, res };
+    }
+
+    function findHit(res, id) {
+      return res.hitList.find((h) => h.nodeId === id);
+    }
+
+    async function runTests() {
+      try {
+        await document.fonts.ready;
+      } catch (_) {}
+
+      const classicV2 = buildClassicCheckinV2();
+      const minimalV2 = buildMinimalWorkV2();
+      const brandLogo = createSyntheticLogo(240, 80, '#2563eb', 'LOGO');
+      const cornerLogo = createSyntheticLogo(200, 60, '#16a34a', 'CORNER');
+
+      const results = [];
+
+      // Case 1: classic_checkin 默认单行地址
+      {
+        const st = baseState();
+        const c1 = renderV1('classic_checkin', st);
+        const { canvas: c2, res } = renderV2(classicV2, st);
+        const cmp = compareCanvases(c1, c2);
+        const capHit = findHit(res, 'time_capsule');
+        const barHit = findHit(res, 'addr_yellow_bar');
+        const pass = cmp.rmse < 18 && Boolean(capHit) && Boolean(barHit) && res.warnings.length === 0;
+        results.push({
+          title: '1. classic_checkin 默认单行地址 vs V1',
+          pass,
+          c1, c2, diffC: cmp.diffC,
+          detail: `RMSE=${cmp.rmse.toFixed(2)}, 差异像素=${(cmp.diffRatio * 100).toFixed(2)}%, 胶囊=${JSON.stringify(capHit?.slotBox)}, 黄条=${JSON.stringify(barHit?.slotBox)}`,
+        });
+      }
+
+      // Case 2: classic_checkin 超长双行地址
+      {
+        const st1 = baseState({ location: '北京市朝阳区建国门外大街1号' });
+        const st2 = baseState({ location: '北京市朝阳区建国门外大街甲1号国贸大厦A座28层会议室' });
+        const c1 = renderV1('classic_checkin', st2);
+        const { res: res1 } = renderV2(classicV2, st1);
+        const { canvas: c2, res: res2 } = renderV2(classicV2, st2);
+        const cmp = compareCanvases(c1, c2);
+        const cap1 = findHit(res1, 'time_capsule').slotBox;
+        const cap2 = findHit(res2, 'time_capsule').slotBox;
+        const bar1 = findHit(res1, 'addr_yellow_bar').slotBox;
+        const bar2 = findHit(res2, 'addr_yellow_bar').slotBox;
+        const loc2 = findHit(res2, 'location_text').slotBox;
+        const pushedUp = cap2.y < cap1.y - 25;
+        const barGrew = bar2.h > bar1.h + 25;
+        const withinRight = loc2.x + loc2.w <= W - 40;
+        const pass = cmp.rmse < 24 && pushedUp && barGrew && withinRight;
+        results.push({
+          title: '2. classic_checkin 超长双行地址（自底向上推挤 + 黄条拉长 + 右边界不溢出）',
+          pass,
+          c1, c2, diffC: cmp.diffC,
+          detail: `RMSE=${cmp.rmse.toFixed(2)}, 胶囊Y: ${cap1.y.toFixed(1)} -> ${cap2.y.toFixed(1)}, 黄条H: ${bar1.h.toFixed(1)} -> ${bar2.h.toFixed(1)}, 地址右边界=${(loc2.x + loc2.w).toFixed(1)}/${W}`,
+        });
+      }
+
+      // Case 3: 时间 08:30 vs 11:11 与 14 位防伪码刷新（0px 抖动）
+      {
+        const stA = baseState({ time: '08:30', antiFakeCode: 'WWWWWWWWWWWWWW' });
+        const stB = baseState({ time: '11:11', antiFakeCode: '11111111111111' });
+        const { canvas: c1, res: resA } = renderV2(classicV2, stA);
+        const { canvas: c2, res: resB } = renderV2(classicV2, stB);
+        const cmp = compareCanvases(c1, c2);
+        const capW_A = findHit(resA, 'time_capsule').slotBox.w;
+        const capW_B = findHit(resB, 'time_capsule').slotBox.w;
+        const prefixX_A = findHit(resA, 'corner_code_prefix').slotBox.x;
+        const prefixX_B = findHit(resB, 'corner_code_prefix').slotBox.x;
+        const capJitter = Math.abs(capW_A - capW_B);
+        const prefixJitter = Math.abs(prefixX_A - prefixX_B);
+        const pass = capJitter < 0.01 && prefixJitter < 0.01;
+        results.push({
+          title: '3. 时间 08:30 vs 11:11 & 14位防伪码刷新（0px 抖动验证）',
+          pass,
+          c1, c2, diffC: cmp.diffC,
+          detail: `胶囊宽差=${capJitter.toFixed(4)}px (${capW_A.toFixed(2)} vs ${capW_B.toFixed(2)}), 「防伪」X差=${prefixJitter.toFixed(4)}px (${prefixX_A.toFixed(2)} vs ${prefixX_B.toFixed(2)})`,
+        });
+      }
+
+      // Case 4: 边界空态
+      {
+        const st = baseState({
+          tagText: '',
+          verifyText: '无竖线纯文本验证条',
+          cornerSub: '',
+          cornerBadge: '',
+          cornerLogoImage: cornerLogo,
+        });
+        const c1 = renderV1('classic_checkin', st);
+        const { canvas: c2, res } = renderV2(classicV2, st);
+        const cmp = compareCanvases(c1, c2);
+        const tagBoxHit = findHit(res, 'tag_box');
+        const pipeHit = findHit(res, 'verify_pipe_line');
+        const cornerLogoHit = findHit(res, 'corner_logo_img');
+        const pass = !tagBoxHit && !pipeHit && Boolean(cornerLogoHit) && cornerLogoHit.slotBox.w > 80;
+        results.push({
+          title: '4. 边界空态（空tag折叠、无|隐藏竖线、第2层隐藏时角标Logo兜底宽）',
+          pass,
+          c1, c2, diffC: cmp.diffC,
+          detail: `tag_box=${Boolean(tagBoxHit)}, pipe=${Boolean(pipeHit)}, corner_logo_w=${cornerLogoHit?.slotBox?.w?.toFixed(2) || 0}`,
+        });
+      }
+
+      // Case 5: 上传自定义顶部 Logo & 角标 Logo（互斥隐藏角标文字）
+      {
+        const st = baseState({
+          showLogo: true,
+          logoImage: brandLogo,
+          cornerLogoImage: cornerLogo,
+        });
+        const c1 = renderV1('classic_checkin', st);
+        const { canvas: c2, res } = renderV2(classicV2, st);
+        const cmp = compareCanvases(c1, c2);
+        const brandHit = findHit(res, 'brand_logo');
+        const cLogoHit = findHit(res, 'corner_logo_img');
+        const cTitleHit = findHit(res, 'corner_title_text');
+        const pass = cmp.rmse < 24 && Boolean(brandHit) && Boolean(cLogoHit) && !cTitleHit;
+        results.push({
+          title: '5. 自定义顶部 Logo & 角标 Logo（exclusiveNodeId 互斥隐藏文字）',
+          pass,
+          c1, c2, diffC: cmp.diffC,
+          detail: `RMSE=${cmp.rmse.toFixed(2)}, brandLogo=${Boolean(brandHit)}, cornerLogo=${Boolean(cLogoHit)}, cornerTitleHidden=${!cTitleHit}`,
+        });
+      }
+
+      // Case 6: minimal_work 含备注与无备注对比 V1
+      {
+        const stWithRemark = baseState({ tagText: '外勤', remark: '现场设备巡检完成，温度正常' });
+        const stNoRemark = baseState({ tagText: '外勤', remark: '' });
+        const c1 = renderV1('minimal_work', stWithRemark);
+        const { canvas: c2, res: resWith } = renderV2(minimalV2, stWithRemark);
+        const { res: resNo } = renderV2(minimalV2, stNoRemark);
+        const cmp = compareCanvases(c1, c2);
+        const cardWith = findHit(resWith, 'mw_card_box').slotBox;
+        const cardNo = findHit(resNo, 'mw_card_box').slotBox;
+        const remarkHidden = !findHit(resNo, 'mw_remark_text');
+        const pass = cmp.rmse < 25 && remarkHidden && cardWith.h > cardNo.h + 15;
+        results.push({
+          title: '6. minimal_work 含备注与无备注对比 V1',
+          pass,
+          c1, c2, diffC: cmp.diffC,
+          detail: `RMSE=${cmp.rmse.toFixed(2)}, 卡片高(含备注=${cardWith.h.toFixed(1)} vs 无备注=${cardNo.h.toFixed(1)}), 无备注折叠=${remarkHidden}`,
+        });
+      }
+
+      const container = document.getElementById('casesContainer');
+      let passedCount = 0;
+      for (const r of results) {
+        if (r.pass) passedCount++;
+        const card = document.createElement('div');
+        card.className = 'case-card';
+        card.innerHTML = `
+          <div class="case-header">
+            <strong>${r.title}</strong>
+            <span class="${r.pass ? 'pass' : 'fail'}">${r.pass ? 'PASS' : 'FAIL'}</span>
+          </div>
+          <div class="canvases"></div>
+          <div class="metrics">${r.detail}</div>
+        `;
+        const grid = card.querySelector('.canvases');
+        grid.append(r.c1, r.c2, r.diffC);
+        container.appendChild(card);
+      }
+
+      const summary = document.getElementById('summary');
+      summary.innerHTML = `回归结果：<span class="${passedCount === results.length ? 'pass' : 'fail'}">${passedCount} / ${results.length} 通过</span>`;
+      window.__V2_TEST_REPORT__ = {
+        passed: passedCount,
+        total: results.length,
+        cases: results.map((r) => ({ title: r.title, pass: r.pass, detail: r.detail })),
+      };
+    }
+
+    runTests();
+  </script>
+</body>
+</html>

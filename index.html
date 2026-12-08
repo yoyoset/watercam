@@ -6,9 +6,97 @@
   <meta name="theme-color" content="#0f172a" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>印记相机 WaterCam · 模板化自定义水印工具</title>
+  <title>印记相机 WaterCam · 免费在线水印相机（本地零上传 · 时间地点水印 · EXIF 控制）</title>
+  <meta name="description" content="印记相机 WaterCam 是一款免费、无广告的纯前端在线水印相机（PWA）。照片 100% 在本地浏览器合成零上传，支持自定义时间地点水印、工程外勤记录、EXIF 拍摄时间同步或一键清除定位隐私、模板精校与手机离线安装。" />
+  <meta name="keywords" content="在线水印相机,网页版水印相机,免费水印相机,照片加时间地点水印,本地加水印不上传,清除照片EXIF,修改EXIF拍摄时间,工程外勤水印相机,PWA离线水印相机,印记相机,WaterCam" />
+  <meta name="robots" content="index, follow" />
+  <link rel="canonical" href="https://watercam.pages.dev/" />
+  <meta property="og:type" content="website" />
+  <meta property="og:locale" content="zh_CN" />
+  <meta property="og:site_name" content="印记相机 WaterCam" />
+  <meta property="og:url" content="https://watercam.pages.dev/" />
+  <meta property="og:title" content="印记相机 WaterCam · 免费在线水印相机（纯本地零上传）" />
+  <meta property="og:description" content="免下载打开即用，照片 100% 本地浏览器处理不上传服务器。支持自定义时间地点水印、EXIF 时间同步/一键清除隐私、可视化模板精校与 PWA 离线安装。" />
+  <meta property="og:image" content="https://watercam.pages.dev/assets/screenshots/app-preview.png" />
+  <meta property="og:image:width" content="1024" />
+  <meta property="og:image:height" content="640" />
+  <meta property="og:image:alt" content="印记相机 WaterCam 主工作台实时预览界面" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="印记相机 WaterCam · 免费在线水印相机" />
+  <meta name="twitter:description" content="纯前端本地处理零上传，支持自定义时间地点水印、EXIF 隐私控制、模板精校与手机离线使用。" />
+  <meta name="twitter:image" content="https://watercam.pages.dev/assets/screenshots/app-preview.png" />
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
+  <link rel="dns-prefetch" href="https://cdn.jsdelivr.net" />
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "WebApplication",
+        "name": "印记相机 WaterCam",
+        "alternateName": "WaterCam",
+        "url": "https://watercam.pages.dev/",
+        "screenshot": "https://watercam.pages.dev/assets/screenshots/app-preview.png",
+        "applicationCategory": "PhotographyApplication",
+        "operatingSystem": "All",
+        "browserRequirements": "Requires modern browser with HTML5 Canvas support",
+        "inLanguage": "zh-CN",
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "CNY"
+        },
+        "description": "纯前端本地在线水印相机 PWA 工具，照片零上传，支持自定义时间地点水印、EXIF 拍摄时间同步与一键清除隐私、4 种画幅标准及可视化模板精校。",
+        "featureList": [
+          "照片 100% 本地浏览器处理，绝不上传服务器",
+          "自定义日期、时间、地点与常用地点预设",
+          "支持同步自定义时间到 JPEG EXIF 或一键清除原图 EXIF 隐私",
+          "内置经典打卡风与极简外勤卡模板，支持可视化像素级精校",
+          "支持 PWA 添加到手机主屏幕离线使用"
+        ]
+      },
+      {
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "使用印记相机 WaterCam 会上传我的照片吗？",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "不会。印记相机是纯前端 PWA 工具，所有照片读取、Canvas 水印合成、EXIF 读写与加密模板解密均 100% 在您的本地浏览器完成，图片绝不上传至任何服务器。"
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "支持清除照片原图的 GPS 定位等 EXIF 隐私信息吗？",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "支持。开启「同步自定义时间到 EXIF」时，会在本地写入设定的拍摄时间；关闭该开关后，导出时会自动剥离原图全部 EXIF 元数据（包括 GPS 定位与设备型号），仅输出纯净图片。"
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "手机不下载 App 也能离线使用吗？",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "可以。在 iOS Safari 点击分享并选择「添加到主屏幕」，或在 Android Chrome/Edge 菜单选择「安装应用 / 添加到主屏幕」，即可像原生 App 一样离线打开并稳定出图。"
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "如何自定义公司 Logo、字号或专属水印模板？",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "展开右侧「高级自定义」可直接替换顶部或右下角 Logo 并调节透明度与文案；如需像素级微调布局，可进入顶部「模板精校」工作台叠图对齐并保存为本地模板或导出 JSON 配置文件。"
+            }
+          }
+        ]
+      }
+    ]
+  }
+  </script>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/misans@4.0.0/lib/Normal/MiSans-Regular.min.css" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/misans@4.0.0/lib/Normal/MiSans-Medium.min.css" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/misans@4.0.0/lib/Normal/MiSans-Bold.min.css" />
@@ -26,13 +114,14 @@
 <body>
   <header class="topbar">
     <div class="brand">
-      <img src="./icon.svg" alt="WaterCam" />
+      <img src="./icon.svg" alt="印记相机 WaterCam 图标" />
       <div>
-        <div class="brand-title">印记相机 WaterCam</div>
+        <h1 class="brand-title" style="margin: 0;">印记相机 WaterCam</h1>
         <div class="brand-sub">纯本地处理 · 零上传 · 模板可扩展</div>
       </div>
     </div>
     <div class="topbar-actions">
+      <a href="./intro.html" class="btn btn-sm btn-ghost">使用指南</a>
       <a href="./calibrate.html" class="btn btn-sm btn-accent">模板精校</a>
       <button type="button" class="btn btn-sm btn-primary" id="openRequestBtn">申请新模板</button>
       <button type="button" class="btn btn-sm btn-ghost" id="openDisclaimerBtn">免责声明</button>
@@ -293,6 +382,57 @@
       </div>
     </section>
   </main>
+
+  <section class="seo-overview" aria-label="功能简介与常见问题">
+    <div class="seo-overview-inner">
+      <div class="seo-intro-head">
+        <h2>免费在线水印相机 · 100% 本地浏览器处理</h2>
+        <p>
+          无需下载安装 App，打开网页即可为照片添加干净体面的时间、地点与外勤备注水印。所有图像处理与 EXIF 读写均在当前设备本地完成，不上传服务器，适合个人老照片归档、旅行记录、工程巡检与日常外勤留痕。
+          <a href="./intro.html">查看完整使用攻略 →</a>
+        </p>
+      </div>
+
+      <div class="seo-feature-grid">
+        <div class="seo-feature-item">
+          <h3>纯本地零上传</h3>
+          <p>基于 HTML5 Canvas 本地合成，照片、Logo 与常用地点均保留在本地设备，断网也能离线使用。</p>
+        </div>
+        <div class="seo-feature-item">
+          <h3>EXIF 时间同步与去隐私</h3>
+          <p>支持将设定时间写入 JPEG EXIF 方便手机相册归档；关闭开关即可一键清除原图 GPS 定位与设备型号。</p>
+        </div>
+        <div class="seo-feature-item">
+          <h3>可视化模板精校</h3>
+          <p>内置经典打卡风与极简外勤卡，支持自定义 Logo 与 <a href="./calibrate.html">模板精校工作台</a> 像素级微调及 JSON 导出。</p>
+        </div>
+        <div class="seo-feature-item">
+          <h3>手机 PWA 离线安装</h3>
+          <p>支持 iOS Safari 与 Android 浏览器「添加到主屏幕」，全屏启动、内置离线字体，弱网现场稳定出图。</p>
+        </div>
+      </div>
+
+      <div class="seo-faq">
+        <h3>常见问题（FAQ）</h3>
+        <details>
+          <summary>使用印记相机 WaterCam 会上传我的照片吗？</summary>
+          <p>不会。所有照片读取、水印合成、EXIF 读写与加密模板解密均 100% 在您的本地浏览器内存中完成，图片绝不上传至任何服务器。</p>
+        </details>
+        <details>
+          <summary>支持清除照片原图的 GPS 定位等 EXIF 隐私信息吗？</summary>
+          <p>支持。在「3. 水印外观与细节」中关闭「同步自定义时间到 EXIF」开关，导出时会自动清除原图全部 EXIF 元数据（含定位与拍摄设备信息）；开启则同步写入设定的日期时间。</p>
+        </details>
+        <details>
+          <summary>手机不下载 App 也能离线使用吗？</summary>
+          <p>可以。iOS Safari 点击底部分享 →「添加到主屏幕」，Android Chrome/Edge 点击右上角菜单 →「安装应用 / 添加到主屏幕」，即可离线使用。</p>
+        </details>
+        <details>
+          <summary>如何自定义公司 Logo、字号或专属水印模板？</summary>
+          <p>展开右侧「高级自定义」可直接替换顶部或右下角 Logo 并调整文案与透明度；如需像素级调整布局，可打开顶部「<a href="./calibrate.html">模板精校</a>」叠图对齐并保存为本地模板或导出 <code>.json</code> 配置。</p>
+        </details>
+      </div>
+    </div>
+  </section>
 
   <footer class="footer">
     <span>所有照片均在本地浏览器完成合成，不会上传至任何服务器。<span id="appVersionBadge" style="margin-left:8px;opacity:0.75;"></span></span>
