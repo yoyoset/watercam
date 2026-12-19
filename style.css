@@ -326,6 +326,8 @@ body {
 }
 
 input[type="text"],
+input[type="number"],
+input[type="password"],
 input[type="date"],
 input[type="time"],
 input[type="email"],
@@ -339,6 +341,7 @@ select {
   color: var(--text);
   font-size: 13px;
   font-family: inherit;
+  color-scheme: dark;
   outline: none;
   transition: border-color 0.15s;
 }

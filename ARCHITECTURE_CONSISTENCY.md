@@ -1,6 +1,6 @@
 # WaterCam 系统架构与渲染一致性规范
 
-> **版本对齐**：应用 `v2.1.0` · 引擎 Schema `v2` · SW 缓存 `watercam-v61` · 文档 `v2.1.0`（与 `config.js`、`sw.js`、`CHANGELOG.md` 严格一致）
+> **版本对齐**：应用 `v2.1.1` · 引擎 Schema `v2` · SW 缓存 `watercam-v62` · 文档 `v2.1.1`（与 `config.js`、`sw.js`、`CHANGELOG.md` 严格一致）
 > **文档定位**：本文档梳理 WaterCam 全链路架构（精校台 ↔ 相机主页预览 ↔ 高清导出 ↔ 移动端直接拍照 ↔ 模板持久化与 PWA 部署），并沉淀「**精校所见 = 主页预览 = 手机实拍导出**」的硬性一致性规范与排查清单。
 > **关联规格**：V2 场景树 Schema 与三阶段布局算法详见 [TEMPLATE_ENGINE_V2.md](./TEMPLATE_ENGINE_V2.md)。
 
@@ -58,7 +58,10 @@ flowchart TB
 | `presets_v2.js` | 内置 V2 模板定义、V1→V2 无损迁移器、`extractTemplateMeta` | 不直接操作 Canvas 或 DOM |
 | `templates.js` | 模板仓库统一门面、V1/V2 兼容读写、封装 `tpl.render()` | 不写具体绘制算法 |
 | `vault.js` | PBKDF2-SHA256 + AES-256-GCM 模板加解密与口令缓存 | 不关心模板 Schema 内部结构 |
-| `calibrate.js` | 树形结构编辑、Inspector 调参、样张叠加对比、导入/导出/保存 | 与主页共用同一 `engine_v2`、字体加载策略必须对齐 |
+| `calibrate.js` | 树形结构编辑、样张叠加对比、画布拖拽微调、导入/导出/保存 | 与主页共用同一 `engine_v2`、字体加载策略必须对齐 |
+| `calibrate_inspector.js` | 单元素 Inspector 5 分组编排、折叠状态持久化、滚动/焦点保护、实时摘要刷新 | 单向依赖 `calibrate_controls.js` 与 `calibrate_schema.js` |
+| `calibrate_controls.js` | Inspector 原子表单控件工厂（统一 `focusKey` 与 focus→input 单次 Undo） | 不直接读取全局 `calState` |
+| `calibrate_schema.js` | Inspector 属性枚举、默认样式工厂、数值范围与中英文映射表 | 零 DOM 依赖 |
 | `app.js` | 选图/拍照、统一标准画幅裁切、表单/滑块运行态管理、导出 + EXIF | 不绕过 `tpl.render()` 自行拼装水印 |
 | `sw.js` | PWA 静态资源缓存（Network-First，离线回退缓存） | `ASSETS` 中严禁出现未部署的 404 路径 |
 

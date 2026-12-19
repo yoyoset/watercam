@@ -1,6 +1,19 @@
 # 更新日志 (Changelog)
 
-> **当前版本**：`v2.1.0` · **引擎 Schema**：`v2` · **SW 缓存**：`watercam-v61` · **文档版本**：`v2.1.0`
+> **当前版本**：`v2.1.1` · **引擎 Schema**：`v2` · **SW 缓存**：`watercam-v62` · **文档版本**：`v2.1.1`
+
+## v2.1.1 (2026-12-19)
+
+- **模板精校工作台 Inspector 模块化与交互重构**
+  - 根治下拉切换、微调及重绘时 `<details>` 面板自动收缩、滚动条跳顶与丢焦点问题：将原 625 行内联 `renderInspectorUI()` 拆分为三层单向依赖模块——`calibrate_schema.js`（零 DOM 配置/枚举/默认样式/数值范围层）、`calibrate_controls.js`（全控件 `focusKey` 覆盖的原子控件层）与 `calibrate_inspector.js`（持久化折叠状态、规避浏览器异步 `toggle` 竞态、实时刷新摘要文案）。
+  - 重组属性面板为 5 个清晰一级分组（1. 基础与显隐 / 2. 位置与尺寸 / 3. 专属结构与排版 / 4. 外观与特效 / 5. 主页交互暴露），并新增选中元素信息头、旋转箭头与子节分隔线；`dateDotStyle` 改为仅在 `bindField === 'date'` 时显现。
+  - 方向键微调与画布拖拽松手改用 `syncNudgeInputs()` 原地更新数值并同步分组摘要，避免重建 DOM。
+- **中文展示一致性与暗色表单样式修复**
+  - 消除裸露的底层英文枚举 key：锚点/宽度模式摘要通过 `getOptionLabel()` 映射为中文（如 `左下角 · 宽:固定宽`），节点层级改为 `第 N 层`，`imageFitMode` 下拉文案补充中文说明，新增节点 Toast 使用 `TYPE_LABEL_ZH`（移除 `calibrate.js` 中的重复定义）。
+  - `style.css` 将 `input[type="number"]` 与 `input[type="password"]` 纳入暗色表单规范并添加 `color-scheme: dark`；`calibrate.css` 统一控件圆角/内边距并启用 `tabular-nums` 等宽数字对齐。
+- **版本与离线缓存同步**
+  - 同步 `config.js`、`sw.js`（`watercam-v62`，补录新增 3 个模块共 20 项资产）、`ARCHITECTURE_CONSISTENCY.md`、`TEMPLATE_ENGINE_V2.md` 至 `v2.1.1`。
+  - 已通过 `node --check`、SW 资产存在性检查、Node 行为回归测试及真实浏览器端到端验证（零 console 错误、所有资源 HTTP `200 OK`）。
 
 ## v2.1.0 (2026-12-06)
 

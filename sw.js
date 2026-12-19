@@ -1,4 +1,4 @@
-const CACHE_NAME = 'watercam-v61';
+const CACHE_NAME = 'watercam-v62';
 const ASSETS = [
   './',
   './index.html',
@@ -14,6 +14,9 @@ const ASSETS = [
   './templates.js',
   './app.js',
   './calibrate.js',
+  './calibrate_schema.js',
+  './calibrate_controls.js',
+  './calibrate_inspector.js',
   './icon.svg',
   './assets/fonts/time-num.woff',
   './assets/fonts/tag-heavy.woff',

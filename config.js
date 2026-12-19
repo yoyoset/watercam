@@ -4,10 +4,10 @@
 export const APP_CONFIG = {
   appName: '印记相机 WaterCam',
   // 统一版本控制（每次发版须与 sw.js CACHE_NAME、CHANGELOG.md 及架构文档头保持一致）
-  version: '2.1.0',
+  version: '2.1.1',
   engineSchemaVersion: 2,
-  swCacheVersion: 'watercam-v61',
-  docVersion: '2.1.0',
+  swCacheVersion: 'watercam-v62',
+  docVersion: '2.1.1',
 
   // 定制模板需求提交接口（可对接 Cloudflare Workers / Formspree / 飞书 Webhook）
   // 留空时进入本地演示模式，提示用户复制内容或通过邮箱发送，不会假装提交成功
